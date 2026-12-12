@@ -4,6 +4,11 @@ All notable changes to NekokoLPA2 will be documented in this file.
 
 ## [Unreleased]
 
+## [2.8.6+615] - 2026-12-12
+
+### Fixed
+- Desktop PC/SC reader enumeration now uses a fresh context per listing, so multi-interface CCID readers plugged in after launch list every slot instead of the single reader cached by the long-lived context.
+
 ## [2.8.5+614] - 2026-12-12
 
 ### Fixed
