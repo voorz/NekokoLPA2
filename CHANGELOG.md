@@ -4,6 +4,11 @@ All notable changes to NekokoLPA2 will be documented in this file.
 
 ## [Unreleased]
 
+## [2.8.3+612] - 2026-12-12
+
+### Fixed
+- Multi-interface CCID readers (one USB interface per slot) now list every slot instead of collapsing same-named interfaces into a single reader; each slot gets a unique name and its own cached ATR, and unplugged readers are forgotten.
+
 ## [2.8.2+611] - 2026-11-29
 
 ### Fixed
