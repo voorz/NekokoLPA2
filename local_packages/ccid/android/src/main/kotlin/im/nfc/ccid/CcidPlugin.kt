@@ -27,7 +27,7 @@ class CcidPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private lateinit var context: Context
     private lateinit var usbManager: UsbManager
     private var readers = mutableMapOf<String, Reader>()
-    private var readerATR = mutableMapOf<Int, String>()
+    private var readerATR = mutableMapOf<String, String>()
     
 
 
@@ -250,25 +250,57 @@ class CcidPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     override fun onDetachedFromActivity() {}
 
     private fun listReaders(): List<String> {
-        val readerTree = mutableMapOf<String, MutableList<Reader>>()
-
+        // A composite reader exposes one CCID interface per slot, and every
+        // interface usually reports the same display name. Keep each
+        // interface as its own reader: when a display name repeats, suffix
+        // every occurrence with its interface ordinal so names (the key used
+        // across the method channel) stay unique. A lone reader keeps its
+        // plain name for compatibility.
+        val discovered = mutableListOf<Reader>()
         usbManager.deviceList.values.forEach { device ->
             (0 until device.interfaceCount).forEach { i ->
                 val usbInterface = device.getInterface(i)
                 if (usbInterface.interfaceClass == UsbConstants.USB_CLASS_CSCID) {
                     val displayName = getDisplayName(device, usbInterface)
-                    val reader = Reader(displayName, device.deviceName, i, null, null, false)
-                    readerTree.getOrPut(displayName) { mutableListOf() }.add(reader)
+                    discovered.add(Reader(displayName, device.deviceName, i, null, null, false))
                 }
             }
         }
 
-        readerTree.forEach { (name, list) ->
-            if (!readers.contains(name))
-                readers[name] = list[0]
+        val nameCounts = discovered.groupingBy { it.name }.eachCount()
+        val ordinals = mutableMapOf<String, Int>()
+        val current = linkedMapOf<String, Reader>()
+        discovered.forEach { reader ->
+            val uniqueName = if ((nameCounts[reader.name] ?: 0) > 1) {
+                val ordinal = (ordinals[reader.name] ?: 0) + 1
+                ordinals[reader.name] = ordinal
+                "${reader.name} #$ordinal"
+            } else {
+                reader.name
+            }
+            current[uniqueName] = reader.copy(name = uniqueName)
         }
 
-        return readers.keys.toList()
+        // Drop readers that are no longer attached, closing any connection
+        // they still hold and forgetting their cached ATR.
+        readers.keys.toList().forEach { name ->
+            val existing = readers[name] ?: return@forEach
+            val stillPresent = current[name]?.let {
+                it.deviceName == existing.deviceName && it.interfaceIdx == existing.interfaceIdx
+            } ?: false
+            if (!stillPresent) {
+                closeReaderConnection(existing)
+                readers.remove(name)
+                readerATR.remove(name)
+            }
+        }
+        current.forEach { (name, reader) ->
+            if (!readers.contains(name)) {
+                readers[name] = reader
+            }
+        }
+
+        return current.keys.toList()
     }
 
     private fun listReadersWithATR(): Map<String, String> {
@@ -287,13 +319,13 @@ class CcidPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     val pendingIntent = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
                     usbManager.requestPermission(device, pendingIntent)
                     results.put(readerName, "[NO_PERMISSION]");
-                } else if (readerATR.contains(device.hashCode())){
-                    results.put(readerName, readerATR[device.hashCode()]!!);
+                } else if (readerATR.contains(readerName)){
+                    results.put(readerName, readerATR[readerName]!!);
                 } else {
                     val resp = connectToInterface(device, readers[readerName]!!.interfaceIdx)
                     results.put(readerName, resp?.second ?: "");
                     if (resp != null) {
-                        readerATR[device.hashCode()] = resp.second
+                        readerATR[readerName] = resp.second
                         // Probing owns this connection; nothing keeps the handle.
                         resp.first.close()
                     }

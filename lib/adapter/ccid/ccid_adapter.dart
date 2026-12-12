@@ -63,9 +63,17 @@ class CcidAdapter extends BaseAdapter {
   Future<List<Reader>> listReaders({bool force = false}) async {
     try {
       final readers = await _ccid.listReaders();
-      return readers
-          .map((r) => Reader(id: "ccid:$r", name: r, source: this))
-          .toList();
+      // A multi-interface composite reader can report the same name once
+      // per slot. CompositeAdapter deduplicates by Reader.id, so suffix
+      // repeated names to keep every slot listed; the plain name is kept
+      // for connect(), which keys off it.
+      final seen = <String, int>{};
+      return readers.map((r) {
+        final ordinal = (seen[r] ?? 0) + 1;
+        seen[r] = ordinal;
+        final id = ordinal == 1 ? "ccid:$r" : "ccid:$r#$ordinal";
+        return Reader(id: id, name: r, source: this);
+      }).toList();
     } catch (e) {
       _log.warning("Failed to list CCID readers: $e");
       return [];
