@@ -4,6 +4,11 @@ All notable changes to NekokoLPA2 will be documented in this file.
 
 ## [Unreleased]
 
+## [2.8.5+614] - 2026-12-12
+
+### Fixed
+- Displayed app version matches the release version again (lib/version.dart synced with pubspec.yaml).
+
 ## [2.8.4+613] - 2026-12-12
 
 ### Fixed
