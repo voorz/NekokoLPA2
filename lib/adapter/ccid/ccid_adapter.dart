@@ -63,6 +63,7 @@ class CcidAdapter extends BaseAdapter {
   Future<List<Reader>> listReaders({bool force = false}) async {
     try {
       final readers = await _ccid.listReaders();
+      _log.info("CCID platform listed ${readers.length} readers: $readers");
       // A multi-interface composite reader can report the same name once
       // per slot. CompositeAdapter deduplicates by Reader.id, so suffix
       // repeated names to keep every slot listed; the plain name is kept

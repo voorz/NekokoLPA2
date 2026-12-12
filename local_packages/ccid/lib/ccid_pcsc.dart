@@ -19,16 +19,31 @@ class PcscCcid extends CcidPlatform {
     }
   }
 
-  @override
-  Future<List<String>> listReaders() async {
-    await _init();
-    return await context.listReaders();
+  // Enumerate on a fresh PC/SC context every time. Windows caches the
+  // reader list per established context, so reusing the long-lived
+  // connection context keeps returning the readers seen at first use:
+  // swapping in a multi-interface reader (one CCID interface per slot)
+  // still listed a single reader until the app restarted.
+  Future<T> _withFreshContext<T>(
+    Future<T> Function(Context context) body,
+  ) async {
+    final fresh = Context(Scope.user);
+    await fresh.establish();
+    try {
+      return await body(fresh);
+    } finally {
+      await fresh.release();
+    }
   }
 
   @override
-  Future<Map<String, String>> listReaderATRs() async {
-    await _init();
-    return await context.listReadersWithAtr();
+  Future<List<String>> listReaders() {
+    return _withFreshContext((fresh) => fresh.listReaders());
+  }
+
+  @override
+  Future<Map<String, String>> listReaderATRs() {
+    return _withFreshContext((fresh) => fresh.listReadersWithAtr());
   }
 
   @override
