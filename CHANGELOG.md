@@ -4,6 +4,11 @@ All notable changes to NekokoLPA2 will be documented in this file.
 
 ## [Unreleased]
 
+## [2.8.4+613] - 2026-12-12
+
+### Fixed
+- Web and Windows release builds compile again (Phoenix serial link stubbed on web; unzip restored on the Windows CI runner).
+
 ## [2.8.3+612] - 2026-12-12
 
 ### Fixed
