@@ -20,6 +20,7 @@ import 'telephony/telephony_adapter.dart';
 import 'scrp/scrp_adapter.dart';
 import 'qrtr/qrtr_reader_adapter.dart';
 import 'se_hal_adapter.dart';
+import 'serial_phoenix/phoenix_adapter.dart';
 
 import 'remote/remocard_adapter.dart';
 import '../settings/app_settings.dart';
@@ -50,6 +51,7 @@ class CompositeAdapter extends BaseAdapter {
   final ScrpAdapter _scrpAdapter = ScrpAdapter();
   final QrtrReaderAdapter _qrtrAdapter = QrtrReaderAdapter();
   final SeHalAdapter _seHalAdapter = SeHalAdapter();
+  final PhoenixAdapter _phoenixAdapter = PhoenixAdapter();
   final Logger _log = Logger('CompositeAdapter');
 
   Future<Reader?> scanScrp() => _scrpAdapter.scanScrp();
@@ -221,6 +223,17 @@ class CompositeAdapter extends BaseAdapter {
       } catch (e) {
         _log.warning("CCID list failed: $e");
       }
+    }
+
+    // 4b. Phoenix / Smartmouse serial readers (desktop only)
+    if (AppSettings().enablePhoenixReader) {
+      try {
+        addReaders(await _phoenixAdapter.listReaders(force: force));
+      } catch (e) {
+        _log.warning("Phoenix reader list failed: $e");
+      }
+    } else {
+      _log.info("Phoenix serial reader connector is disabled in settings");
     }
 
     final useNBridge =
@@ -492,6 +505,13 @@ class CompositeAdapter extends BaseAdapter {
           message: "CCID connector is disabled",
         );
       }
+    } else if (reader.source is PhoenixAdapter) {
+      if (!AppSettings().enablePhoenixReader) {
+        throw AppException(
+          AppErrorCode.ERROR_OMAPI_PERMISSION_DENIED,
+          message: "Phoenix serial reader is disabled",
+        );
+      }
     } else if (reader.source is OmapiAdapter) {
       if (!AppSettings().enableOmapiConnector) {
         throw AppException(
@@ -593,7 +613,7 @@ class CompositeAdapter extends BaseAdapter {
   }
 
   @override
-  Future<void> reconnect() async {
+  Future<void> reconnect({bool resetService = true}) async {
     return await runExclusive(() async {
       final adapter = _connectedAdapter;
       if (adapter == null) return;
@@ -609,6 +629,8 @@ class CompositeAdapter extends BaseAdapter {
           if (reader != null && adapter.connectedReader?.id != reader.id) {
             await disconnect();
             await connect(reader);
+          } else if (adapter is OmapiAdapter) {
+            await adapter.reconnect(resetService: resetService);
           } else {
             await adapter.reconnect();
           }
@@ -770,7 +792,7 @@ class CompositeAdapter extends BaseAdapter {
       _log.info('SIM change while connected, requesting reconnect...');
       // Small delay to let system stabilize
       Future.delayed(const Duration(milliseconds: 1500), () {
-        reconnect().catchError(
+        reconnect(resetService: false).catchError(
           (e) => _log.warning('Auto-reconnect after SIM change failed: $e'),
         );
       });

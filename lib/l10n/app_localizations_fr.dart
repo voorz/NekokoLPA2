@@ -223,6 +223,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lecteurs de cartes à puce USB et périphériques PC/SC';
 
   @override
+  String get phoenixReaderTitle => 'Phoenix serial reader';
+
+  @override
+  String get phoenixReaderSubtitle =>
+      'RS-232 Phoenix/Smartmouse readers on a COM port (PL2303, CH340)';
+
+  @override
   String get bluetoothReaderTitle => 'Bluetooth';
 
   @override
@@ -842,6 +849,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get connectReaderSubtitleCcid =>
       'Assurez-vous que votre lecteur CCID est connecté à votre ordinateur.';
+
+  @override
+  String get connectReaderSubtitlePhoenix =>
+      'Make sure your Phoenix (serial) reader is plugged in, and turn it on under Settings → Reader types.';
+
+  @override
+  String get connectReaderSubtitleDesktop =>
+      'Ensure your CCID reader is connected. Using a Phoenix serial reader? Enable it under Settings → Reader types.';
 
   @override
   String get downloadExtension => 'Télécharger l\'extension Smart Card';
@@ -3155,4 +3170,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get errorReportFailed =>
       'Couldn\'t send the report. Check your connection and try again.';
+
+  @override
+  String get linklanPasswordHint =>
+      '6-digit card password (default: last six digits of the EID)';
+
+  @override
+  String get omapiSwitchOutcomeUnknown =>
+      'The SIM reloaded during the profile switch and the result could not be read back. The switch may already have taken effect; refresh the profile list before trying again.';
 }

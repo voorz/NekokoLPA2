@@ -4,17 +4,59 @@ All notable changes to NekokoLPA2 will be documented in this file.
 
 ## [Unreleased]
 
+## [2.8.2+611] - 2026-11-29
+
+### Fixed
+- Store builds can fetch authentication keys for supported eSIM cards.
+
+## [2.8.1+610] - 2026-11-29
+
+### Fixed
+- Xesim X7: a card renamed with letters A–F in its six-character suffix is still recognised as an Xesim card, so it can connect and be renamed back (#68).
+- Xesim X7: right after a rename, connect with the name the card now advertises instead of the old one, which made authentication fail even with the correct password (#68).
+
+## [2.8.0+609] - 2026-11-29
+
+### Added
+- Xesim X7 Bluetooth eSIM cards (#66), driven like 9eSIM cards, including rename and password change. The card's six-digit Bluetooth password is issued by Xesim and is not printed on the card.
+- Hide everything: the eye button now cycles through showing all, masking as configured, and hiding the EID, ICCID, phone number and balance completely (#65).
+
+### Changed
+- Redaction settings: turning a segment on now masks it, and existing choices are converted on first launch. By default the ICCID shows its first 8 digits and the EID its first 8 and last 2 (#65).
+- The profile card masks the last 6 digits of the phone number and the whole balance while the eye is set to mask (#65).
+
+## [2.7.0+608] - 2026-11-24
+
+### Added
+- Linklan/Linksfield BLE-eSIM Bluetooth readers (#64). The card's six-digit password defaults to the last six digits of its EID; it is asked for on first use, and asked for again on the next connect if the card turns it down.
+
+### Fixed
+- OMAPI: when the system refuses the eUICC's application, show "Access denied" with the system's reason, and stop resetting the session and retrying an open that cannot succeed. Pixels on Android 17 with the November 2026 update refuse it with "Restricted AID is not allowed in UICC terminal" (#61), which previously showed as "Card Unsupported"; the restriction itself is in Android and cannot be lifted by the app.
+- OMAPI: the message shown when a profile switch's outcome could not be read back can now be translated.
+- OMAPI: when the SIM reloads during a profile switch and the reply is lost, read the profile state back on fresh channels instead of requiring a device restart (#60). The restart lock stays when the slot does not reload or an old channel is still open.
+- QRTR reader: give the card up to 30 seconds to answer an APDU instead of 2. A command the eUICC took longer over, such as a signature or a block of a profile, was reported as "qrtr did not answer", which could break a download partway and use up the profile.
+
+## [2.6.0+607] - 2026-11-21
+
+### Added
+- Windows: Phoenix/Smartmouse USB-to-serial SIM readers (PL2303, CH340 and the common transparent-shell USB SIM reader), turned on under Settings → Reader types.
+- Foldable and landscape layouts: a labelled navigation rail on touch screens of medium width and up, and the profiles header, profile list and settings split around the fold of a folding screen, including the iPhone Duo on iOS 27.1 and later. Headers keep clear of a landscape phone's side insets.
+
 ### Changed
 - Sentry, and with it the "Send report" button, is part of the 9eSIM build only. Every other build ignores a Sentry DSN and sends nothing.
 - The BeeSIM "Update BeeSIM firmware" reader action is turned off while the BeeSIM firmware server presents an expired TLS certificate.
 - Startup no longer asks the OTBridge helper for its slot list once the OMAPI and TMAPI reader choices are stored, and waits at most 5 seconds for it otherwise.
+- Readers that cannot be connected to are no longer listed: an empty removable Telephony (TMAPI) slot, and the QRTR modem when it does not answer. An eUICC with no enabled profile stays listed, and QRTR still shows one reader before the Shizuku permission is granted, since connecting to it is what asks for the permission.
+- The OMAPI "Keep this eUICC available" notice appears only after a profile is disabled in the app, no longer on every connection or profile switch.
 
 ### Security
 - Accept unverified TLS certificates only on SM-DP+ and SM-DS requests, where the eUICC authenticates the server. Making one such request previously turned certificate checks off for the rest of the app until it was closed, including the update check and reader firmware downloads.
-
+- Desktop VoWiFi authenticates the ePDG before it tunnels anything. The tunnel checks the AT_MAC on the EAP-AKA challenge and the AUTH the ePDG sends with the tunnel, and fails the attach if either is wrong or missing. Previously a server that relayed the EAP-AKA exchange to the real ePDG could take over the tunnel.
 - Desktop VoWiFi no longer writes the SIM's IMSI, ICCID or AKA authentication vectors (RAND, AUTN, RES, CK, IK) to its logs.
 
 ### Fixed
+- Profile download no longer reuses a session channel that has already been closed.
+- Retry enabling a profile without REFRESH when the card rejects REFRESH with a vendor error.
 - Desktop VoWiFi: release the socket of every ePDG address that fails to attach, close the tunnel when registration fails, and ignore malformed IKE and UDP packets that could previously hang or stop the tunnel.
 - Desktop VoWiFi: show an error when sending an SMS, refreshing or disconnecting fails, instead of failing silently.
 - eSIM transfer: stop waiting when a carrier entitlement server accepts a request and never answers.

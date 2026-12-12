@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.5.0+607
+version: 2.8.2+611
 
 environment:
   sdk: ^3.10.0
@@ -75,6 +75,7 @@ dependencies:
 
   collection: ^1.19.1
   convert: ^3.1.2
+  ffi: ^2.1.0
   # 12.4.0 requires the iOS 26.1 SDK, which is newer than the SDK on the
   # macOS 15 CI runner. Keep the last version that supports the current runner.
   device_info_plus: 12.3.0
@@ -92,6 +93,10 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+
+  # Lets tests swap the SharedPreferences backing store (used to simulate
+  # a failed flag write during the redaction migration).
+  shared_preferences_platform_interface: ^2.4.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

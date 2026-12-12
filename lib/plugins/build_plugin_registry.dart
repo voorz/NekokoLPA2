@@ -6,11 +6,13 @@ import 'esim_cc_plugin.dart';
 import 'esim_gg_plugin.dart';
 import 'estk_plugin.dart';
 import 'gm_plugin.dart';
+import 'linklan_plugin.dart';
 import 'nekoko_stats_plugin.dart';
 import 'thk_plugin.dart';
 import 'ty_ble_plugin.dart';
 import 'vowifi_plugin.dart';
 import 'vowifi_sim_probe_plugin.dart';
+import 'xesim_plugin.dart';
 import 'plugin_base.dart';
 import 'session_plugin.dart';
 
@@ -26,11 +28,13 @@ class BuildPluginRegistry {
         'EsimCcPlugin': EsimCcPlugin.new,
         'EsimGgPlugin': EsimGgPlugin.new,
         'EstkPlugin': EstkPlugin.new,
+        'LinklanPlugin': LinklanPlugin.new,
         'NekokoStatsPlugin': NekokoStatsPlugin.new,
         'ThkPlugin': ThkPlugin.new,
         'TyBlePlugin': TyBlePlugin.new,
         'VowifiPlugin': VowifiPlugin.new,
         'VowifiSimProbePlugin': VowifiSimProbePlugin.new,
+        'XesimPlugin': XesimPlugin.new,
       };
 
   static final Map<String, SessionPluginFactory> _sessionFactories =
