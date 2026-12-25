@@ -209,7 +209,7 @@ class _TagsAndRemindersPageState extends State<TagsAndRemindersPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 12),
+          padding: const EdgeInsetsDirectional.only(start: 8, bottom: 12),
           child: Text(
             title.toUpperCase(),
             style: TextStyle(
@@ -343,7 +343,7 @@ class _TagsAndRemindersPageState extends State<TagsAndRemindersPage> {
         ),
       ),
       title: l10n.tagManager,
-      subtitle: "View and search profile tags",
+      subtitle: l10n.tagManagerSubtitle,
       child: Icon(
         Icons.chevron_right,
         color: AppTheme.onSurfaceVerySubtle(context),
@@ -402,7 +402,7 @@ class _TagsAndRemindersPageState extends State<TagsAndRemindersPage> {
           color: _notificationsEnabled ? Colors.green : Colors.orange,
         ),
       ),
-      title: "Notification Permission", // Literal as requested/implied
+      title: l10n.notificationPermission,
       subtitle: _notificationsEnabled
           ? l10n.permissionsActive
           : (_permissionCheckFailed

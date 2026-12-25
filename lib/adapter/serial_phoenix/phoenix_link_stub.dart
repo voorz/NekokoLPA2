@@ -1,10 +1,6 @@
 import 'dart:typed_data';
 
-/// Web stub for the Win32 Phoenix serial link.
-///
-/// The real implementation (phoenix_link.dart) uses dart:ffi/dart:io, which
-/// do not exist on the web, so the adapter imports this stub there instead.
-/// Phoenix readers are Windows-only, so every entry point reports that.
+/// Raised when the Phoenix link cannot complete a card transaction.
 class PhoenixException implements Exception {
   final String message;
   PhoenixException(this.message);
@@ -13,27 +9,21 @@ class PhoenixException implements Exception {
   String toString() => 'PhoenixException: $message';
 }
 
+/// Stands in for the Win32 serial link where dart:ffi is unavailable (web).
 class PhoenixLink {
   PhoenixLink._();
 
-  static const int defaultBaud = 19200;
-
-  int echoErrors = 0;
+  int get echoErrors => 0;
 
   static List<String> availablePorts() => const [];
 
-  static Future<PhoenixLink> open(
-    String portName, {
-    int baud = defaultBaud,
-  }) async {
-    throw PhoenixException('Phoenix serial readers are not supported on web');
-  }
+  static Future<PhoenixLink> open(String portName) async =>
+      throw PhoenixException('serial readers are not supported here');
 
-  Future<Uint8List> reset() async =>
-      throw PhoenixException('Phoenix serial readers are not supported on web');
+  Future<Uint8List> reset() async => throw PhoenixException('link is closed');
 
   Future<Uint8List> transceive(Uint8List apdu) async =>
-      throw PhoenixException('Phoenix serial readers are not supported on web');
+      throw PhoenixException('link is closed');
 
   Future<void> close() async {}
 }

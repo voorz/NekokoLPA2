@@ -1,7 +1,7 @@
-# In-process iOS VoWiFi core
+# In-process VoWiFi core for iOS and Android
 
 This module embeds the existing Proletarius reader networking stack. The host
-owns the Bluetooth/CCID reader, SQLite history, UI, CallKit and native audio.
+owns the Bluetooth/CCID reader, SQLite history, UI, call screen and native audio.
 It must acquire a reader/profile lease before any card probe and retain it
 until `Stop` and all outstanding host APDU operations have completed.
 
@@ -14,7 +14,9 @@ copied from the Mac source, including MVNO selectors.
 ## Host ABI
 
 `NewEngine(host)` returns an engine. The generated Objective-C interface is
-available from `build/Mobilecore.xcframework` after binding.
+available from `build/Mobilecore.xcframework` after binding. For Android,
+`../scripts/build_android_vowifi.sh` produces the Java binding and libraries;
+the Gradle build runs it.
 
 - `ExchangeAPDUs(requestJSON) (responseJSON,error)` executes all commands in one
   serialized batch. Request: `{"commands":["00A4...","0088..."],"generation":1}`.
@@ -48,6 +50,11 @@ IMEI uses an app-generated identifier retained for this engine's lifetime,
 not the phone's unavailable hardware IMEI. Supplying a persisted override
 keeps the identity stable across app restarts.
 
+An optional `sip` object links the line to the user's SIP server: `enabled`,
+`server`, `transport` (`udp`, `tcp` or `tls`), `username`, `auth_user`,
+`password`, `forward_to` and `allow_outgoing`. See
+[the SIP bridge](../docs/sip-bridge.md). Start rejects an invalid account.
+
 Commands use `action` and an optional `generation`:
 
 | Action | Additional fields | Result |
@@ -76,6 +83,12 @@ Phases: `idle`, `sim`, `ike`, `ims`, `ready`, `failed`, `stopped`. Display actua
 readiness flags; phase `ready` alone is not a guarantee of usable SMS/media.
 Call states include `idle`, `outgoing`, `early`, `incoming`, `connecting`,
 `active`, `cancelling`, `ended`, `failed`; direction is `incoming`/`outgoing`.
+While a SIP server is configured, `sip` holds `state` (`connecting`,
+`registered`, `failed`) and an optional `error`. `bridged` is true while the
+current call belongs to the SIP side: the host keeps its audio closed, `answer`
+is refused, and `WritePCM`/`ReadPCM` carry nothing.
+Changes are sent at once. Changes in media counters alone are sent at most every
+five seconds; `Status()` always has current values.
 The private loopback audio bearer token is never exposed in status.
 
 While the current IMS session is registered, `msisdn` exposes the subscriber

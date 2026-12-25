@@ -4,11 +4,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../adapter/ble/red_ble_adapter.dart';
-import '../adapter/ble/red_ble2_adapter.dart';
-import '../adapter/ccid/ccid_adapter.dart';
 import '../adapter/euicc_adapter.dart';
 import '../utils/mcc_mapper.dart';
+import '../utils/platform_adapter.dart';
 import '../utils/vowifi_reader_support.dart';
 import 'apdu_exchange.dart';
 import 'call_store.dart';
@@ -70,14 +68,15 @@ class VoWifiService extends ChangeNotifier {
   String? _statusQueryError;
   String? _stopError;
   int _statusRevision = 0;
+  String? _callHistoryKey;
+  DateTime? _callHistoryAt;
   String? callHistoryError;
 
-  static bool supports(Reader? reader) =>
-      supportsVowifiReader(reader) &&
-      reader != null &&
-      (reader.source is CcidAdapter ||
-          reader.source is RedBleAdapter ||
-          reader.source is RedBle2Adapter);
+  /// The calling engine is part of the iOS and Android apps.
+  static bool get available => PlatformX.isIOS || PlatformX.isAndroid;
+
+  /// Any reader that opens the basic channel can authenticate the SIM.
+  static bool supports(Reader? reader) => supportsVowifiReader(reader);
 
   bool get active => _lease != null || _startingDone != null;
   bool get stopping => _stopping != null;
@@ -129,6 +128,20 @@ class VoWifiService extends ChangeNotifier {
   Map<String, dynamic> get call => status['call'] is Map
       ? Map<String, dynamic>.from(status['call'] as Map)
       : {};
+
+  /// The call belongs to the user's SIP server; this device only relays it.
+  bool get bridged => inCall && status['bridged'] == true;
+
+  /// The SIP server's side of the bridge, or null while it is off.
+  ({String state, String? error})? get sipBridge {
+    final sip = status['sip'];
+    if (!registered || sip is! Map) return null;
+    return (
+      state: sip['state'] as String? ?? 'connecting',
+      error: sip['error'] as String?,
+    );
+  }
+
   bool get inCall => const {
     'incoming',
     'ringing',
@@ -152,9 +165,39 @@ class VoWifiService extends ChangeNotifier {
     _changed();
   }
 
-  Future<Map<String, String>> loadSettings() => _settings.load(_lineKey);
+  /// Saved settings, plus `sip_password` when a SIP account is configured.
+  Future<Map<String, String>> loadSettings() async {
+    final values = await _settings.load(_lineKey);
+    if ((values['sip_server'] ?? '').isEmpty) return values;
+    return {...values, 'sip_password': await _loadSipPassword(_lineKey) ?? ''};
+  }
 
-  /// Invoke from Connect so iOS can ask permission before the first message.
+  Future<String?> _loadSipPassword(String scope) => _channel
+      .invokeMethod<String>('loadSecret', VoWifiSettingsStore.secretKey(scope));
+
+  /// Moves a password typed before the SIM was known to that SIM's scope.
+  Future<String> _saveSipPassword(
+    Map<String, dynamic> changes, {
+    required String previousScope,
+    required bool sameAccount,
+  }) async {
+    final scope = _lineKey;
+    var password = changes['sip_password'] as String?;
+    if (password == null) {
+      final saved = await _loadSipPassword(scope);
+      if (saved != null) return saved;
+      // Never offer one account's password to another account's server.
+      if (!sameAccount || previousScope == scope) return '';
+      password = await _loadSipPassword(previousScope) ?? '';
+    }
+    await _channel.invokeMethod<void>('saveSecret', {
+      'key': VoWifiSettingsStore.secretKey(scope),
+      'value': password,
+    });
+    return password;
+  }
+
+  /// Invoke from Connect so the system can ask permission before the first message.
   /// Denial or an unavailable notification plugin never blocks IMS or storage.
   Future<bool> requestSmsNotifications() async {
     try {
@@ -167,6 +210,10 @@ class VoWifiService extends ChangeNotifier {
       return false;
     }
   }
+
+  /// Texts for the Android call notification; iOS has its own call screen.
+  Future<void> setCallLabels(Map<String, String> labels) =>
+      _channel.invokeMethod<void>('callLabels', labels);
 
   Future<void> start(Map<String, dynamic> configuration) async {
     if (active || busy) {
@@ -191,7 +238,16 @@ class VoWifiService extends ChangeNotifier {
     _startingDone = startingDone;
     _changed();
     try {
+      final initialScope = _lineKey;
       var savedSettings = await _settings.save(_lineKey, configuration);
+      // Keep a typed password even if the SIM cannot be read this time.
+      if (configuration['sip_password'] is String) {
+        await _saveSipPassword(
+          configuration,
+          previousScope: initialScope,
+          sameAccount: true,
+        );
+      }
       if (_cancelStart) return;
       _lease = await VoWifiReaderLease.acquire(adapter, reader);
       _acceptingApdus = !_cancelStart;
@@ -224,19 +280,34 @@ class VoWifiService extends ChangeNotifier {
       }
       // Once ICCID is known, its existing identity/settings take precedence
       // over a different reader's defaults. Explicit UI edits still apply.
+      final initialSettings = savedSettings;
       savedSettings = await _settings.save(
         _lineKey,
         configuration,
         defaults: savedSettings,
       );
+      final sipPassword =
+          savedSettings['sip_enabled'] == 'true' ||
+              configuration['sip_password'] is String
+          ? await _saveSipPassword(
+              configuration,
+              previousScope: initialScope,
+              sameAccount: const [
+                'sip_server',
+                'sip_username',
+              ].every((key) => initialSettings[key] == savedSettings[key]),
+            )
+          : '';
+      final sip = VoWifiSettingsStore.sipConfig(savedSettings, sipPassword);
       await loadMessages();
       if (_cancelStart) return;
       _nativeMayBeRunning = true;
       final startRevision = _statusRevision;
       final initialStatus = await _invoke('start', {
         ...card,
-        ...configuration,
-        ...savedSettings,
+        for (final entry in {...configuration, ...savedSettings}.entries)
+          if (!entry.key.startsWith('sip_')) entry.key: entry.value,
+        'sip': ?sip,
         'generation': _generation,
       }, throwOnError: false);
       // Events can arrive while native Start is returning its earlier snapshot.
@@ -580,7 +651,7 @@ class VoWifiService extends ChangeNotifier {
     _statusQueryError = null;
     status = event;
     _diagnostics.record(event);
-    if (event['call'] is Map) {
+    if (event['call'] is Map && _callHistoryDue(event['call'] as Map)) {
       final lineKey = _lineKey;
       final snapshot = Map<String, dynamic>.from(event['call'] as Map);
       _callHistoryTail = _callHistoryTail.then((_) async {
@@ -613,6 +684,33 @@ class VoWifiService extends ChangeNotifier {
         stop(suspended: phase == 'suspended').catchError((Object _) {}),
       );
     }
+  }
+
+  /// Media counters change in every snapshot of a call. History needs only
+  /// the real changes, and now and then a time the call was last alive.
+  bool _callHistoryDue(Map call) {
+    final key = [
+      for (final field in const [
+        'call_id',
+        'state',
+        'peer',
+        'direction',
+        'started_at',
+        'last_error',
+      ])
+        call[field],
+    ].join('\n');
+    final now = DateTime.now();
+    final last = _callHistoryAt;
+    if (key == _callHistoryKey &&
+        callHistoryError == null &&
+        last != null &&
+        now.difference(last).abs() < const Duration(seconds: 15)) {
+      return false;
+    }
+    _callHistoryKey = key;
+    _callHistoryAt = now;
+    return true;
   }
 
   Future<Map<String, dynamic>> _invoke(

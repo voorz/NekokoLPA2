@@ -22,7 +22,7 @@ def create_service():
         SERVICE_ACCOUNT_FILE, scopes=['https://www.googleapis.com/auth/androidpublisher'])
     return build('androidpublisher', 'v3', credentials=credentials)
 
-def upload_aab(package_name, aab_file_path, *, service):
+def upload_aab(package_name, aab_file_path, *, service, keep_review=False):
     # Step 1: Create a new edit session
     edit_request = service.edits().insert(body={}, packageName=package_name)
     edit = edit_request.execute()
@@ -47,39 +47,71 @@ def upload_aab(package_name, aab_file_path, *, service):
     print(f"AAB uploaded: Version Code {aab_response['versionCode']}")
 
     # Step 3: Assign release to a track
-    release = {
-        "releases": [
-            {
-                "name": aab_response['versionCode'],
-                "versionCodes": [str(aab_response['versionCode'])],
-                "status": "completed"
+    def assign(status):
+        service.edits().tracks().update(
+            editId=edit_id,
+            packageName=package_name,
+            track=TRACK,
+            body={
+                "releases": [
+                    {
+                        "name": aab_response['versionCode'],
+                        "versionCodes": [str(aab_response['versionCode'])],
+                        "status": status
+                    }
+                ]
             }
-        ]
-    }
+        ).execute()
+        print(f"Track '{TRACK}' updated: {status} release.")
 
-    track_update_request = service.edits().tracks().update(
-        editId=edit_id,
-        packageName=package_name,
-        track=TRACK,
-        body=release
+    # Step 4: Validate or commit the edit. Unless told otherwise, Google cancels
+    # a review in progress and starts over with this release.
+    commit_options = (
+        {"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"} if keep_review else {}
     )
-    track_update_response = track_update_request.execute()
-    print(f"Track '{TRACK}' updated.")
 
-    # Step 4: Validate or commit the edit
-    if VALIDATE_ONLY:
-        validate_request = service.edits().validate(editId=edit_id, packageName=package_name)
-        validate_response = validate_request.execute()
-        print(f"Edit validated: {validate_response}")
-        return
+    def commit():
+        return service.edits().commit(
+            editId=edit_id, packageName=package_name, **commit_options
+        ).execute()
 
+    def finish():
+        if VALIDATE_ONLY:
+            response = service.edits().validate(editId=edit_id, packageName=package_name).execute()
+            print(f"Edit validated: {response}")
+            return
+        try:
+            response = commit()
+        except Exception as e:
+            if isinstance(e, HttpError) and (
+                _is_draft_app_error(e) or _is_in_review_error(e)
+            ):
+                raise
+            response = commit()
+        print(f"Edit committed: {response}")
+
+    assign("completed")
     try:
-        commit_request = service.edits().commit(editId=edit_id, packageName=package_name)
-        commit_response = commit_request.execute()
-    except:
-        commit_request = service.edits().commit(editId=edit_id, packageName=package_name)
-        commit_response = commit_request.execute()
-    print(f"Edit committed: {commit_response}")
+        finish()
+    except HttpError as e:
+        if not _is_draft_app_error(e):
+            raise
+        assign("draft")
+        finish()
+        print(
+            f"::warning::{package_name} has not been published on Google Play yet, "
+            f"so this is a draft release. Send it for review in Play Console."
+        )
+
+def _is_draft_app_error(error):
+    """An app that was never published takes only draft releases."""
+    content = error.content.decode("utf-8", errors="replace")
+    return error.resp.status == 400 and "on draft app" in content
+
+def _is_in_review_error(error):
+    """Only a commit that keeps the review in progress is refused this way."""
+    content = error.content.decode("utf-8", errors="replace")
+    return error.resp.status == 400 and "CHANGES_ALREADY_IN_REVIEW" in content
 
 def _is_duplicate_version_code_error(error):
     content = error.content.decode("utf-8", errors="replace")
@@ -96,6 +128,21 @@ if __name__ == "__main__":
         action="append",
         default=[],
         help="Upload target in the form package_name=/path/to/file.aab",
+    )
+    parser.add_argument(
+        "--skip-missing",
+        action="append",
+        default=[],
+        metavar="PACKAGE",
+        help="Skip this package while it does not exist on Google Play",
+    )
+    parser.add_argument(
+        "--keep-review",
+        action="append",
+        default=[],
+        metavar="PACKAGE",
+        help="Skip this package while Google is reviewing it, instead of "
+        "cancelling that review",
     )
     args = parser.parse_args()
 
@@ -114,4 +161,24 @@ if __name__ == "__main__":
 
     service = create_service()
     for package_name, aab_file_path in targets:
-        upload_aab(package_name, aab_file_path, service=service)
+        try:
+            upload_aab(
+                package_name,
+                aab_file_path,
+                service=service,
+                keep_review=package_name in args.keep_review,
+            )
+        except HttpError as e:
+            if _is_in_review_error(e):
+                print(
+                    f"::warning::Google is still reviewing {package_name}, so this "
+                    f"release was not submitted. Once the review is over, run this "
+                    f"again for {aab_file_path}."
+                )
+                continue
+            if e.resp.status != 404 or package_name not in args.skip_missing:
+                raise
+            print(
+                f"::warning::{package_name} is not on Google Play yet. Create it in "
+                f"Play Console, then run this again for {aab_file_path}."
+            )

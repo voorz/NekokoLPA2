@@ -2,7 +2,57 @@
 
 All notable changes to NekokoLPA2 will be documented in this file.
 
-## [Unreleased]
+## [3.0.0+615] - Unreleased
+
+### Added
+- Android: Wi-Fi calling, with calls, SMS and the SIP bridge, using the SIM in a reader. Keep the app open: Android turns the microphone off in the background.
+- Wi-Fi calling works with every reader that opens the SIM's basic channel, not only USB and RED readers. OMAPI does not.
+
+### Changed
+- NekokoLPA 2 is now called NLPA Pro. It is the same app: updates install over it and keep your data.
+- 9eSIM no longer includes Wi-Fi calling or eSIM transfers. It keeps its browser tabs.
+- 9eSIM sends notifications automatically only for downloads and removals by default, no longer on launch or when an eSIM is switched, enabled or disabled. Settings you have changed stay as they are.
+- Android 12 and later: the app no longer asks for location. Finding Bluetooth readers needs it only on Android 11 and older.
+- An eSIM whose provider sets limits is no longer stopped before installing when the card's rules don't list them. The app still asks first, and the card decides during installation.
+
+### Fixed
+- The web app builds again, and Community Android builds are attached to every release so their update notices stay current.
+- 7eSIM Bluetooth readers: when the reader doesn't accept the usual handshake, the app tries the ones in the 7eSIM protocol document.
+
+## [2.10.0+613] - 2026-12-22
+
+### Added
+- iOS: a SIP bridge links Wi-Fi calling to your own SIP server, so a softphone or PBX can make and receive the SIM's calls. Calling out is off until you allow it. See docs/sip-bridge.md.
+- Developer Mode: APDU console, card report, protocol trace of the messages exchanged with the card and SM-DP+, and a TLV decoder.
+- Limits set by a provider: when an eSIM can't be turned off or deleted once installed, the app says so and asks before installing it. If the card doesn't allow the provider to set those limits, the download stops.
+- An eSIM can be looked up on the SM-DP+ server stored on the card, without an activation code.
+
+### Changed
+- Adding an eSIM starts with scanning a QR code, choosing a picture or pasting the code; typing the server details by hand is folded away. Pasting also finds a code inside a message or setup link.
+- Plainer wording throughout, and download errors that say what to do next, with the original text under Technical details.
+- All nine translations are complete, including the VoWiFi screens and the desktop VoWiFi page, which was English only.
+- The stock theme uses the system font instead of downloading one.
+
+### Fixed
+- Notifications: the card is free while they are sent, so a slow server no longer holds up switching profiles or starting a download. A notification is sent only once when several sends overlap.
+
+### Security
+- When an activation code names the server's identity (SM-DP+ OID), the server's certificate must match it, or nothing is downloaded.
+
+## [2.9.0+612] - 2026-12-19
+
+### Added
+- FOESIM/7eSIM eSIM-BLE Bluetooth readers (#72).
+
+### Changed
+- Profile preview: Download is the main button, with separate Cancel and Later buttons below it (#73). Cancel turns the download down; Later asks the carrier to keep the activation code for another try, which not every carrier honours.
+- eUICC information: values line up, and tapping one copies it.
+- eSIM transfer over OMAPI asks before enabling the source profile, since on some cards a profile's access rules block the app once it is enabled. If the switch fails, it explains how to switch back with SIM Toolkit (#71).
+- QRTR reader: when the firmware's SELinux policy refuses Shizuku started over ADB a QRTR socket, the QRTR setting says so instead of the reader silently going missing (#70).
+
+### Fixed
+- SE HAL: enabling or disabling a profile with a 19-digit ICCID, including the source profile of an eSIM transfer, no longer fails with "Invalid ICCID" (#71).
+- VoWiFi: send the device identity (IMEI) in the format 3GPP TS 24.302 specifies, and again when the ePDG asks for it. ePDGs that read it, such as One NZ's, rejected the connection with INVALID_SYNTAX (#69).
 
 ## [2.8.6+615] - 2026-12-12
 

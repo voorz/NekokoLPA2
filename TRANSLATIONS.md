@@ -1,7 +1,7 @@
 # Translations
 
-NekokoLPA 2 is translated on [Crowdin](https://crowdin.com/project/nekokolpa2).
-Only edit `l10n/app_en.arb` by hand. Crowdin owns the other nine ARB files;
+NLPA Pro is translated on [Crowdin](https://crowdin.com/project/nekokolpa2).
+Only edit `l10n/app_en.arb` by hand. Crowdin owns the other ten ARB files;
 Flutter generates `lib/l10n/`. Missing translations fall back to English.
 
 ## Contributor workflow
@@ -9,7 +9,7 @@ Flutter generates `lib/l10n/`. Missing translations fall back to English.
 1. Add or change English messages and placeholder metadata in `l10n/app_en.arb`.
 2. Run `flutter gen-l10n` and `python3 scripts/check_l10n.py` from this repository.
 3. Push to `master`. [Crowdin Sync](.github/workflows/crowdin_sync.yml) detects
-   English changes, uploads the existing Crowdin source file, downloads all nine
+   English changes, uploads the existing Crowdin source file, downloads all ten
    locales, regenerates localizations and commits them directly to this repository.
 
 No Kasutera pointer move or private GitHub token is needed. The workflow uses
@@ -26,6 +26,14 @@ a second source or a parallel GitHub integration, which would duplicate strings.
 Use the Crowdin editor, choose your language and open `l10n/app.arb`. Preserve
 placeholders such as `{count}` and identifiers such as ICCID, EID and SM-DP+.
 Translations are downloaded on the next sync; do not hand-edit locale ARBs.
+
+## Uploading drafts
+
+To upload many translations at once, commit them as `l10n/drafts/<locale>.json`.
+Crowdin Sync runs `scripts/crowdin_drafts.py`, which fills only strings that are
+untranslated on Crowdin or still have the outdated text named in `replaces`, and
+then removes the drafts. The script's header describes the format. Upload English
+changes first: a draft is skipped when its English differs from Crowdin's.
 
 ## Local sync
 

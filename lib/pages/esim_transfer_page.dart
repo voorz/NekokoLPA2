@@ -3,6 +3,7 @@ import 'package:logging/logging.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../adapter/euicc_adapter.dart';
+import '../adapter/omapi/omapi_adapter.dart';
 import '../l10n/app_localizations.dart';
 import '../logic/profile_manager.dart';
 import '../models/euicc_profile.dart';
@@ -20,6 +21,8 @@ import '../ts43/ts43_client.dart';
 import '../ts43/types.dart';
 import '../ts43/websheet.dart';
 import '../utils/imei_codec.dart';
+import '../widgets/restriction_notice.dart';
+import '../utils/friendly_error.dart';
 
 /// Multi-step wizard driving a TS.43 carrier-managed eSIM transfer of an
 /// eligible (enabled) source profile onto the managed eUICC.
@@ -80,27 +83,44 @@ class _EsimTransferPageState extends State<EsimTransferPage> {
   }
 
   Future<void> _run() async {
+    // Over OMAPI, the card's access rules for this app can change with the
+    // enabled profile, so switching may cut the app off from the card.
+    final switchesProfile = !widget.profile.enabled;
+    final mayLoseAccess =
+        switchesProfile && widget.reader.source is OmapiAdapter;
+    if (mayLoseAccess && !await _confirmSourceSwitch()) {
+      if (mounted) Navigator.of(context).pop(false);
+      return;
+    }
+
     try {
       await widget.adapter.connect(widget.reader);
 
       // 1. Ensure the source profile is enabled and read the target EID.
       _setStatus(_l10n.transferEnablingSource);
       String? targetEid;
-      final session = await widget.manager.openSession();
       try {
-        if (!widget.profile.enabled) {
-          await widget.manager.enableProfile(
-            widget.profile.rawIccid,
-            useChannel: session,
-          );
-        }
+        final session = await widget.manager.openSession();
         try {
-          targetEid = await widget.manager.getEid(useChannel: session);
-        } catch (e) {
-          _log.warning('Failed to read target EID: $e');
+          if (switchesProfile) {
+            await widget.manager.enableProfile(
+              widget.profile.rawIccid,
+              useChannel: session,
+            );
+          }
+          try {
+            targetEid = await widget.manager.getEid(useChannel: session);
+          } catch (e) {
+            _log.warning('Failed to read target EID: $e');
+          }
+        } finally {
+          await session.close();
         }
-      } finally {
-        await session.close();
+      } catch (e, st) {
+        if (!mayLoseAccess) rethrow;
+        _log.severe('Enabling the source profile failed: $e', e, st);
+        _terminalError(_l10n.transferSwitchSourceLostAccess(e.toString()));
+        return;
       }
 
       // 2. Read the source SIM identity over its USIM applet.
@@ -153,7 +173,9 @@ class _EsimTransferPageState extends State<EsimTransferPage> {
       await _drive(result);
     } catch (e, st) {
       _log.severe('Transfer failed: $e', e, st);
-      _terminalError(_l10n.transferFailed(e.toString()));
+      if (!mounted) return;
+      final friendly = FriendlyError.from(e, _l10n);
+      _terminalError('${friendly.message}\n\n${friendly.details}');
     }
   }
 
@@ -301,15 +323,35 @@ class _EsimTransferPageState extends State<EsimTransferPage> {
     );
   }
 
+  Future<bool> _confirmSourceSwitch() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(_l10n.transferSwitchSourceTitle),
+        content: Text(_l10n.transferSwitchSourceBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(_l10n.transferClose),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(_l10n.transferSwitchSourceConfirm),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<bool> _deleteSourceProfile(String iccid) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(_l10n.transferDeleteSourceTitle),
         content: Text(
-          _l10n.transferDeleteSourceBody(
-            ProfileRedaction.redactIccid(iccid),
-          ),
+          _l10n.transferDeleteSourceBody(ProfileRedaction.redactIccid(iccid)),
         ),
         actions: [
           TextButton(
@@ -378,6 +420,9 @@ class _EsimTransferPageState extends State<EsimTransferPage> {
       onStatus: (m) => _setStatus(m, progress: _progress),
       onProgress: (p) =>
           _setStatus(_l10n.transferDownloadingProfile, progress: p),
+      acceptRestrictions: (restrictions, name) async =>
+          mounted &&
+          await confirmRestrictions(context, restrictions, profileName: name),
     );
     return (result.iccid?.isNotEmpty ?? false)
         ? result.iccid
@@ -430,10 +475,7 @@ class _EsimTransferPageState extends State<EsimTransferPage> {
       adapter: widget.adapter,
       reader: widget.reader,
     );
-    final events = await service.discover(
-      smdsAddress: kRootSmdsAddress,
-      imei: imei,
-    );
+    final events = await service.discoverAll(imei: imei);
     if (events.isEmpty) {
       _terminalInfo(_l10n.transferSmdsNoProfiles);
       return null;
@@ -663,6 +705,7 @@ class _WebsheetPageState extends State<_WebsheetPage> {
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.transferTitle),
         leading: IconButton(
+          tooltip: AppLocalizations.of(context)!.close,
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
         ),

@@ -15,6 +15,8 @@ import '../plugins/plugin_manager.dart';
 import '../plugins/build_plugin_registry.dart';
 
 import '../adapter/euicc_adapter.dart';
+import '../devtools/dev_tools_page.dart';
+import '../devtools/dev_tools_target.dart';
 import '../adapter/composite_adapter.dart';
 import '../adapter/remote/remocard_adapter.dart';
 import '../adapter/ble/ble_adapter.dart';
@@ -72,9 +74,11 @@ import '../widgets/profiles_screen/error_state.dart';
 import '../widgets/profiles_screen/profiles_header.dart';
 import '../services/deep_link_service.dart';
 import '../widgets/log_console.dart';
+import '../config.dart';
 import '../vowifi/vowifi_page.dart';
 import '../vowifi/vowifi_service.dart';
 import '../vowifi/session_owner.dart';
+import '../utils/friendly_error.dart';
 
 enum ReaderStatus {
   idle,
@@ -500,10 +504,26 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     return true;
   }
 
+  DevToolsTarget? _devToolsTarget() {
+    final reader = _selectedReader;
+    if (reader == null || _voWifiOwnsReader) return null;
+    return DevToolsTarget(
+      manager: _manager,
+      adapter: _adapter,
+      reader: reader,
+      onCardChanged: () {
+        if (mounted && _selectedReader == reader) unawaited(_listProfiles());
+      },
+    );
+  }
+
   bool _voWifiWasActive = false;
   void _onVoWifiChanged() {
     final active = _voWifiOwnsReader;
-    final released = _voWifiWasActive && !active;
+    // A session reports status every couple of seconds. This screen shows only
+    // whether one holds the reader, so it rebuilds only when that changes.
+    if (active == _voWifiWasActive) return;
+    final released = !active;
     _voWifiWasActive = active;
     if (!mounted) return;
     setState(() {});
@@ -520,9 +540,12 @@ class _ProfilesScreenState extends State<ProfilesScreen>
   }
 
   void _openVoWifi() {
+    if (kIsLite) return;
     final active = VoWifiSessionOwner.instance.activeService;
     final reader = active?.reader ?? _selectedReader;
-    if (!PlatformX.isIOS || reader == null || !VoWifiService.supports(reader)) {
+    if (!VoWifiService.available ||
+        reader == null ||
+        !VoWifiService.supports(reader)) {
       return;
     }
     String? iccid;
@@ -554,6 +577,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     for (var plugin in BuildPluginRegistry.createSessionPlugins()) {
       _manager.addSessionPlugin(plugin);
     }
+    DevToolsTarget.resolver = _devToolsTarget;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _loadReaders();
@@ -565,7 +589,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
 
     AppSettings().addListener(_onSettingsChanged);
     BleManager().addListener(_onBleManagerChanged);
-    NotificationService().isProcessing.addListener(_onProcessingChanged);
+    NotificationService().isUsingCard.addListener(_onCardUseChanged);
 
     // _adapter.addListener(_onAdapterEvent);
 
@@ -624,6 +648,9 @@ class _ProfilesScreenState extends State<ProfilesScreen>
 
   @override
   void dispose() {
+    if (DevToolsTarget.resolver == _devToolsTarget) {
+      DevToolsTarget.resolver = null;
+    }
     VoWifiSessionOwner.instance.removeListener(_onVoWifiChanged);
     WidgetsBinding.instance.removeObserver(this);
     _deepLinkSub?.cancel();
@@ -643,19 +670,14 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     _simChangeSub?.cancel();
     BleManager().removeListener(_onBleManagerChanged);
     AppSettings().removeListener(_onSettingsChanged);
-    NotificationService().isProcessing.removeListener(_onProcessingChanged);
+    NotificationService().isUsingCard.removeListener(_onCardUseChanged);
     super.dispose();
   }
 
   final ValueNotifier<Map<String, String>> _readerEids = ValueNotifier({});
 
-  bool _lastIsProcessing = false;
-  void _onProcessingChanged() {
-    if (!mounted) return;
-    final v = NotificationService().isProcessing.value;
-    if (v == _lastIsProcessing) return;
-    _lastIsProcessing = v;
-    setState(() {});
+  void _onCardUseChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onSettingsChanged() {
@@ -1784,8 +1806,9 @@ class _ProfilesScreenState extends State<ProfilesScreen>
       });
       _autoDiscoveryFinished = true;
       _setSwitching(false); // Success! Toggle is done.
-      // Start a fresh notification session after releasing the list reservation.
-      await _handleNotifications(null, eid, reader);
+      // Notifications reserve the card themselves. The list is ready, so this
+      // screen does not wait for the servers they are sent to.
+      unawaited(_handleNotifications(null, eid, reader));
     } catch (e) {
       if (isOmapiSessionCorruptedError(e)) {
         _setSwitching(false);
@@ -2098,7 +2121,8 @@ class _ProfilesScreenState extends State<ProfilesScreen>
 
     // Define all actions in order (right to left folding priority)
     final allActions = <Map<String, dynamic>>[
-      if (PlatformX.isIOS &&
+      if (!kIsLite &&
+          VoWifiService.available &&
           (_voWifiOwnsReader || VoWifiService.supports(_selectedReader)))
         {
           'icon': Icons.wifi_calling_3,
@@ -2111,13 +2135,13 @@ class _ProfilesScreenState extends State<ProfilesScreen>
           'icon': fullHideIdentifiers
               ? Icons.visibility_off_outlined
               : revealIdentifiers
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off,
+              ? Icons.visibility_outlined
+              : Icons.visibility_off,
           'tooltip': fullHideIdentifiers
-              ? 'Show all'
+              ? AppLocalizations.of(context)!.identifiersShowAll
               : revealIdentifiers
-                  ? 'Mask as configured'
-                  : 'Hide all',
+              ? AppLocalizations.of(context)!.identifiersMask
+              : AppLocalizations.of(context)!.identifiersHideAll,
           'onPressed': _handleIdentifierVisibilityToggle,
           'key': 'toggle_identifier_visibility',
         },
@@ -2497,7 +2521,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
 
   Future<void> _toggleProfile(EuiccProfile p, bool enable) async {
     if (_rejectVoWifiConflict()) return;
-    final isProcessingNotifs = NotificationService().isProcessing.value;
+    final isProcessingNotifs = NotificationService().isUsingCard.value;
     final isSwitching = _isSwitching || ProfilesScreen.isSwitchingGlobal;
 
     if (isProcessingNotifs || isSwitching || _loading) {
@@ -2566,32 +2590,26 @@ class _ProfilesScreenState extends State<ProfilesScreen>
             eid: reader.eid,
             clearError: true,
           );
-          try {
-            final channel = await _manager.openSession();
-            try {
-              await NotificationService().processPendingNotifications(
-                _manager,
-                channel,
-                autoSendInstall: true,
-                autoRemoveInstall: false,
-                autoSendEnable: true,
-                autoRemoveEnable: false,
-                deleteWithoutSendingEnable: false,
-                autoSendDisable: true,
-                autoRemoveDisable: false,
-                deleteWithoutSendingDisable: false,
-                autoSendDelete: false,
-                autoRemoveDelete: false,
-              );
-            } finally {
-              await channel.close();
-            }
-          } catch (e) {
-            _log.warning(
-              'HAL notification reporting failed; use the notification screen: $e',
-            );
-          }
         });
+        if (AppSettings().notifHalAfterSwitch) {
+          unawaited(
+            NotificationService().processPendingNotifications(
+              _manager,
+              null,
+              readerName: reader.id,
+              autoSendInstall: true,
+              autoRemoveInstall: false,
+              autoSendEnable: AppSettings().notifHalSendEnable,
+              autoRemoveEnable: false,
+              deleteWithoutSendingEnable: false,
+              autoSendDisable: AppSettings().notifHalSendDisable,
+              autoRemoveDisable: false,
+              deleteWithoutSendingDisable: false,
+              autoSendDelete: false,
+              autoRemoveDelete: false,
+            ),
+          );
+        }
         if (mounted) {
           ScaffoldMessenger.of(
             context,
@@ -2952,32 +2970,22 @@ class _ProfilesScreenState extends State<ProfilesScreen>
       }
       if (!mounted || _selectedReader?.id != reader.id) return;
 
-      await _adapter.runExclusive(() async {
-        if (!mounted || _selectedReader?.id != reader.id) return;
-        await _adapter.connect(reader);
-        final channel = await _manager.openSession();
-        try {
-          await NotificationService().processPendingNotifications(
-            _manager,
-            channel,
-            readerName: reader.id,
-            autoSendInstall: settings.notifAutoSendInstall,
-            autoRemoveInstall: settings.notifAutoRemoveInstall,
-            autoSendEnable: settings.notifAutoSendEnable,
-            autoRemoveEnable: settings.notifAutoRemoveEnable,
-            deleteWithoutSendingEnable:
-                settings.notifDeleteWithoutSendingEnable,
-            autoSendDisable: settings.notifAutoSendDisable,
-            autoRemoveDisable: settings.notifAutoRemoveDisable,
-            deleteWithoutSendingDisable:
-                settings.notifDeleteWithoutSendingDisable,
-            autoSendDelete: settings.notifAutoSendDelete,
-            autoRemoveDelete: settings.notifAutoRemoveDelete,
-          );
-        } finally {
-          await channel.close();
-        }
-      });
+      await _adapter.runExclusive(() => _adapter.connect(reader));
+      await NotificationService().processPendingNotifications(
+        _manager,
+        null,
+        readerName: reader.id,
+        autoSendInstall: settings.notifAutoSendInstall,
+        autoRemoveInstall: settings.notifAutoRemoveInstall,
+        autoSendEnable: settings.notifAutoSendEnable,
+        autoRemoveEnable: settings.notifAutoRemoveEnable,
+        deleteWithoutSendingEnable: settings.notifDeleteWithoutSendingEnable,
+        autoSendDisable: settings.notifAutoSendDisable,
+        autoRemoveDisable: settings.notifAutoRemoveDisable,
+        deleteWithoutSendingDisable: settings.notifDeleteWithoutSendingDisable,
+        autoSendDelete: settings.notifAutoSendDelete,
+        autoRemoveDelete: settings.notifAutoRemoveDelete,
+      );
     } catch (error) {
       _log.warning(
         'Notification processing after verified switch failed: $error',
@@ -3245,37 +3253,42 @@ class _ProfilesScreenState extends State<ProfilesScreen>
       });
       final settings = AppSettings();
       if (reader.source is SeHalAdapter) {
-        await NotificationService().processPendingNotifications(
-          _manager,
-          null,
-          autoSendInstall: true,
-          autoRemoveInstall: false,
-          autoSendEnable: true,
-          autoRemoveEnable: false,
-          deleteWithoutSendingEnable: false,
-          autoSendDisable: true,
-          autoRemoveDisable: false,
-          deleteWithoutSendingDisable: false,
-          autoSendDelete: true,
-          autoRemoveDelete: false,
+        unawaited(
+          NotificationService().processPendingNotifications(
+            _manager,
+            null,
+            autoSendInstall: true,
+            autoRemoveInstall: false,
+            autoSendEnable: AppSettings().notifHalSendEnable,
+            autoRemoveEnable: false,
+            deleteWithoutSendingEnable: false,
+            autoSendDisable: AppSettings().notifHalSendDisable,
+            autoRemoveDisable: false,
+            deleteWithoutSendingDisable: false,
+            autoSendDelete: true,
+            autoRemoveDelete: false,
+          ),
         );
       } else if (settings.notifProcessAfterDeletion &&
           settings.isAnyNotificationProcessingEnabled) {
-        await NotificationService().processPendingNotifications(
-          _manager,
-          null, // Use fresh session
-          readerName: reader.id,
-          autoSendInstall: settings.notifAutoSendInstall,
-          autoRemoveInstall: settings.notifAutoRemoveInstall,
-          autoSendEnable: settings.notifAutoSendEnable,
-          autoRemoveEnable: settings.notifAutoRemoveEnable,
-          deleteWithoutSendingEnable: settings.notifDeleteWithoutSendingEnable,
-          autoSendDisable: settings.notifAutoSendDisable,
-          autoRemoveDisable: settings.notifAutoRemoveDisable,
-          deleteWithoutSendingDisable:
-              settings.notifDeleteWithoutSendingDisable,
-          autoSendDelete: settings.notifAutoSendDelete,
-          autoRemoveDelete: settings.notifAutoRemoveDelete,
+        unawaited(
+          NotificationService().processPendingNotifications(
+            _manager,
+            null, // Use fresh session
+            readerName: reader.id,
+            autoSendInstall: settings.notifAutoSendInstall,
+            autoRemoveInstall: settings.notifAutoRemoveInstall,
+            autoSendEnable: settings.notifAutoSendEnable,
+            autoRemoveEnable: settings.notifAutoRemoveEnable,
+            deleteWithoutSendingEnable:
+                settings.notifDeleteWithoutSendingEnable,
+            autoSendDisable: settings.notifAutoSendDisable,
+            autoRemoveDisable: settings.notifAutoRemoveDisable,
+            deleteWithoutSendingDisable:
+                settings.notifDeleteWithoutSendingDisable,
+            autoSendDelete: settings.notifAutoSendDelete,
+            autoRemoveDelete: settings.notifAutoRemoveDelete,
+          ),
         );
       }
     } catch (e) {
@@ -3302,7 +3315,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     EuiccProfile profile, {
     GlobalKey? anchorKey,
   }) async {
-    if (NotificationService().isProcessing.value) {
+    if (NotificationService().isUsingCard.value) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -3384,7 +3397,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
           icon: Icons.copy_outlined,
           value: 'copy_iccid',
         ),
-        if (profile.profileClass == 2)
+        if (!kIsLite && profile.profileClass == 2)
           AdaptiveContextMenuItem(
             label: AppLocalizations.of(context)!.transferTitle,
             icon: Icons.swap_horiz_rounded,
@@ -3419,10 +3432,11 @@ class _ProfilesScreenState extends State<ProfilesScreen>
   /// Launches the TS.43 carrier-managed transfer wizard for [profile] and
   /// refreshes the profile list afterwards.
   Future<void> _handleTransfer(EuiccProfile profile) async {
+    if (kIsLite) return;
     if (_rejectVoWifiConflict()) return;
     final reader = _selectedReader;
     if (reader == null) return;
-    if (NotificationService().isProcessing.value) {
+    if (NotificationService().isUsingCard.value) {
       _showPremiumInfoDialog(
         title: AppLocalizations.of(context)!.operationRestricted,
         message: AppLocalizations.of(
@@ -3571,7 +3585,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 6, 10),
       decoration: AppTheme.bannerDecoration(context),
       child: Row(
         children: [
@@ -3651,6 +3665,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
             visualDensity: VisualDensity.compact,
             iconSize: 18,
             color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+            tooltip: AppLocalizations.of(context)!.close,
             icon: const Icon(Icons.close_rounded),
             onPressed: dismiss,
           ),
@@ -3801,7 +3816,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
   void _handleDownload() async {
     if (_rejectVoWifiConflict()) return;
     if (_selectedReader == null) return;
-    if (NotificationService().isProcessing.value) {
+    if (NotificationService().isUsingCard.value) {
       _showPremiumInfoDialog(
         title: AppLocalizations.of(context)!.operationRestricted,
         message: AppLocalizations.of(
@@ -3818,6 +3833,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
           profileManager: _manager,
           adapter: _adapter,
           reader: _selectedReader!,
+          defaultSmdpAddress: _configuredData?.defaultDpAddress,
         ),
       ),
     );
@@ -3831,7 +3847,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     if (_rejectVoWifiConflict()) return;
     final reader = _selectedReader;
     if (reader == null) return;
-    if (NotificationService().isProcessing.value) {
+    if (NotificationService().isUsingCard.value) {
       _showPremiumInfoDialog(
         title: AppLocalizations.of(context)!.operationRestricted,
         message: AppLocalizations.of(
@@ -3909,16 +3925,13 @@ class _ProfilesScreenState extends State<ProfilesScreen>
         adapter: _adapter,
         reader: reader,
       );
-      events = await service.discover(
-        smdsAddress: kRootSmdsAddress,
-        imei: imei,
-      );
+      events = await service.discoverAll(imei: imei);
     } catch (e) {
       if (mounted) Navigator.pop(context); // dismiss progress
       if (mounted) {
         _showPremiumInfoDialog(
-          title: l10n.transferTitle,
-          message: l10n.transferFailed(e.toString()),
+          title: l10n.discoverProfiles,
+          message: FriendlyError.from(e, l10n).message,
           isError: true,
         );
       }
@@ -4824,6 +4837,12 @@ class _ProfilesScreenState extends State<ProfilesScreen>
         icon: Icons.copy,
         value: 'copy',
       ),
+      if (AppSettings().developerModeEnabled)
+        AdaptiveContextMenuItem(
+          label: 'Developer tools',
+          icon: Icons.build_circle_outlined,
+          value: 'dev_tools',
+        ),
       // Developer-mode only: this erases every profile on the card. Kept out
       // of the localised strings for the same reason as "NXP memory Info" --
       // it is a debugging affordance, not a shipped feature.
@@ -4857,6 +4876,12 @@ class _ProfilesScreenState extends State<ProfilesScreen>
 
     if (result == 'info') _showEuiccInfoDialog();
     if (result == 'nxp_info') _showNxpInfoDialog();
+    if (result == 'dev_tools') {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const DevToolsPage()),
+      );
+    }
     if (result == 'copy' && _eid != null) {
       Clipboard.setData(ClipboardData(text: _eid!));
       if (mounted) {
@@ -5275,7 +5300,10 @@ class _ProfilesScreenState extends State<ProfilesScreen>
     }
 
     if (_profiles!.isEmpty) {
-      return NoProfilesState(onRefresh: _listProfiles);
+      return NoProfilesState(
+        onAdd: isLocked ? null : _handleDownload,
+        onRefresh: _listProfiles,
+      );
     }
 
     final filteredProfiles = _getFilteredSortedProfiles();
@@ -5348,7 +5376,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
             _isSwitching ||
             ProfilesScreen.isSwitchingGlobal ||
             _loading ||
-            NotificationService().isProcessing.value;
+            NotificationService().isUsingCard.value;
 
         final reader = _selectedReader;
         String? currentModeText;
@@ -5386,10 +5414,10 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                 child: AppBar(
                   leadingWidth: isExtremelySmall ? 100 : 200,
                   leading: Padding(
-                    padding: EdgeInsets.only(
-                      left: isWide ? 20 : 12,
+                    padding: EdgeInsetsDirectional.only(
+                      start: isWide ? 20 : 12,
                       top: isExtremelySmall ? 4 : 8,
-                      right: 0,
+                      end: 0,
                       bottom: 0,
                     ),
                     child: Row(
@@ -5397,7 +5425,7 @@ class _ProfilesScreenState extends State<ProfilesScreen>
                         Image.asset(AppSettings().logoAsset, height: 24),
                         if (!AppSettings().isOnline)
                           Padding(
-                            padding: const EdgeInsets.only(left: 4),
+                            padding: const EdgeInsetsDirectional.only(start: 4),
                             child: Icon(
                               Icons.cloud_off_rounded,
                               size: 14,

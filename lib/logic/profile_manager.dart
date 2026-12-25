@@ -389,11 +389,15 @@ class ProfileManager {
     HalDownloadChannel useChannel,
     bool enable,
   ) async {
-    if (!RegExp(r'^89[0-9]{17,18}$').hasMatch(iccid)) {
+    // Callers pass the card's raw ICCID, which keeps the F filler of a
+    // 19-digit ICCID.
+    final digits =
+        RegExp(r'^(89[0-9]{17})[Ff]$').firstMatch(iccid)?.group(1) ?? iccid;
+    if (!RegExp(r'^89[0-9]{17,18}$').hasMatch(digits)) {
       throw ArgumentError('Invalid ICCID');
     }
     final eid = await getEid(useChannel: useChannel);
-    final padded = iccid.length.isOdd ? '${iccid}F' : iccid;
+    final padded = digits.length.isOdd ? '${digits}F' : digits;
     final response = await SeHalHost.halSwitchProfile(
       useChannel.slot,
       HexUtils.hexToBytes(HexUtils.swapNibbles(padded)),
@@ -1007,6 +1011,28 @@ class ProfileManager {
       desc: "getEuiccConfiguredData",
       retryAidErrors: useChannel == null,
     );
+  }
+
+  /// ES10a SetDefaultDpAddress: the SM-DP+ the card offers when a download has
+  /// no activation code. An empty [address] clears it.
+  Future<void> setDefaultSmdpAddress(
+    String address, {
+    Channel? useChannel,
+  }) async {
+    await _runOnChannel(useChannel, (channel) async {
+      final request = SetDefaultDpAddressRequest(defaultDpAddress: address);
+      _logAsn1Request(request);
+      final resp = SetDefaultDpAddressResponse.decode(
+        await transmitLogicalApdu(channel, request.encode()),
+      );
+      _logAsn1Response(resp);
+      final result = resp.setDefaultDpAddressResult;
+      if (result != SetDefaultDpAddressResponse_setDefaultDpAddressResult.ok) {
+        throw Exception(
+          'SET_DEFAULT_SMDP_FAILED:${result?.name ?? 'noResult'}',
+        );
+      }
+    });
   }
 
   Future<EUICCInfo2> getEuiccInfo2({Channel? useChannel}) async {

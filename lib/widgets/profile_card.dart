@@ -16,6 +16,7 @@ import '../services/profile_size_prediction_service.dart';
 import '../plugins/plugin_manager.dart';
 import 'profile_card_bottom.dart';
 import '../utils/profile_redaction.dart';
+import '../utils/bidi.dart';
 
 class _Base64ImageCache {
   static const int _maxEntries = 128;
@@ -85,184 +86,196 @@ class ProfileCard extends StatelessWidget {
           duration: const Duration(milliseconds: 300),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: ExcludeSemantics(
-              child: Material(
-                key: cardKey,
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: onMenu,
-                  onLongPress: onMenu,
-                  onSecondaryTap: onMenu,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                ProfileIcon(
-                                  profile: profile,
-                                  isCompact: isCompact,
-                                ),
+            child: Material(
+              key: cardKey,
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onMenu,
+                onLongPress: onMenu,
+                onSecondaryTap: onMenu,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                            horizontal: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              ProfileIcon(
+                                profile: profile,
+                                isCompact: isCompact,
+                              ),
 
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          _buildFlagWidget(theme),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              displayName,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: isCompact ? 14 : 16,
-                                                color:
-                                                    theme.colorScheme.onSurface,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        _buildFlagWidget(theme),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            displayName,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: isCompact ? 14 : 16,
+                                              color:
+                                                  theme.colorScheme.onSurface,
                                             ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                          if (profile.profileClass == 0) ...[
-                                            const SizedBox(width: 6),
-                                            _buildClassBadge(
-                                              'TEST',
-                                              Colors.blue,
-                                              theme,
-                                            ),
-                                          ],
-                                          if (profile.profileClass == 1) ...[
-                                            const SizedBox(width: 6),
-                                            _buildClassBadge(
-                                              'PROV',
-                                              Colors.orange,
-                                              theme,
-                                            ),
-                                          ],
+                                        ),
+                                        if (profile.profileClass == 0) ...[
+                                          const SizedBox(width: 6),
+                                          _buildClassBadge(
+                                            'TEST',
+                                            Colors.blue,
+                                            theme,
+                                          ),
                                         ],
+                                        if (profile.profileClass == 1) ...[
+                                          const SizedBox(width: 6),
+                                          _buildClassBadge(
+                                            'PROV',
+                                            Colors.orange,
+                                            theme,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      isolateLtr(
+                                        context,
+                                        IccidFormatter.forDisplay(displayIccid),
                                       ),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: theme.colorScheme.onSurface
+                                            .withValues(alpha: 0.5),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    if (operatorSummary != null &&
+                                        operatorSummary.isNotEmpty) ...[
                                       const SizedBox(height: 1),
                                       Text(
-                                        IccidFormatter.forDisplay(displayIccid),
+                                        operatorSummary,
                                         style: TextStyle(
                                           fontSize: 11,
+                                          fontWeight: FontWeight.w500,
                                           color: theme.colorScheme.onSurface
-                                              .withValues(alpha: 0.5),
+                                              .withValues(alpha: 0.6),
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      if (operatorSummary != null &&
-                                          operatorSummary.isNotEmpty) ...[
-                                        const SizedBox(height: 1),
-                                        Text(
-                                          operatorSummary,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w500,
-                                            color: theme.colorScheme.onSurface
-                                                .withValues(alpha: 0.6),
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
+                                    ],
 
-                                      if (displayTags.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        _buildTagsSection(
-                                          context,
-                                          theme,
-                                          displayTags,
-                                        ),
-                                      ],
-
-                                      ...PluginManager().buildProfileCardExtras(
+                                    if (displayTags.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      _buildTagsSection(
                                         context,
-                                        profile,
+                                        theme,
+                                        displayTags,
                                       ),
                                     ],
-                                  ),
-                                ), // Column
-                                const SizedBox(width: 8),
 
-                                // Toggle Switch
-                                _buildToggle(theme),
-                              ],
+                                    ...PluginManager().buildProfileCardExtras(
+                                      context,
+                                      profile,
+                                    ),
+                                  ],
+                                ),
+                              ), // Column
+                              const SizedBox(width: 8),
+
+                              // Toggle Switch
+                              Semantics(
+                                container: true,
+                                excludeSemantics: true,
+                                label: AppLocalizations.of(
+                                  context,
+                                )!.profileSwitchLabel(displayName),
+                                toggled: profile.enabled,
+                                enabled: !isToggling && !isLocked,
+                                onTap: isToggling || isLocked
+                                    ? null
+                                    : () => onToggle(!profile.enabled),
+                                child: _buildToggle(theme),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        if (isDeleting)
+                          Positioned.fill(
+                            child: Container(
+                              color: theme.colorScheme.surface.withValues(
+                                alpha: 0.4,
+                              ),
+                              child: Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    LoadingSpinner(
+                                      size: 24,
+                                      strokeWidth: 3,
+                                      color: theme.colorScheme.error,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      AppLocalizations.of(context)!.deleting,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
 
-                          if (isDeleting)
-                            Positioned.fill(
-                              child: Container(
-                                color: theme.colorScheme.surface.withValues(
-                                  alpha: 0.4,
-                                ),
-                                child: Center(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      LoadingSpinner(
-                                        size: 24,
-                                        strokeWidth: 3,
-                                        color: theme.colorScheme.error,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        AppLocalizations.of(context)!.deleting,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: theme.colorScheme.error,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                        // Absolute Positioned Storage Badge
+                        if (eid != null)
+                          PositionedDirectional(
+                            bottom: 2,
+                            end: 16,
+                            child: ProfileSizeBadge(
+                              eid: eid!,
+                              profile: profile,
+                              theme: theme,
                             ),
-
-                          // Absolute Positioned Storage Badge
-                          if (eid != null)
-                            Positioned(
-                              bottom: 2,
-                              right: 16,
-                              child: ProfileSizeBadge(
-                                eid: eid!,
-                                profile: profile,
-                                theme: theme,
-                              ),
-                            ),
-                        ],
-                      ),
-                      Builder(
-                        builder: (context) {
-                          final bottomData = PluginManager()
-                              .getMergedProfileCardBottomData(profile);
-                          if (bottomData != null && !bottomData.isEmpty) {
-                            return ProfileCardBottom(
-                              themeColor: bottomData.themeColor,
-                              phoneNumber: bottomData.phoneNumber,
-                              lineExpiry: bottomData.lineExpiry,
-                              balance: bottomData.balance,
-                              packages: bottomData.packages,
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                    ],
-                  ),
+                          ),
+                      ],
+                    ),
+                    Builder(
+                      builder: (context) {
+                        final bottomData = PluginManager()
+                            .getMergedProfileCardBottomData(profile);
+                        if (bottomData != null && !bottomData.isEmpty) {
+                          return ProfileCardBottom(
+                            themeColor: bottomData.themeColor,
+                            phoneNumber: bottomData.phoneNumber,
+                            lineExpiry: bottomData.lineExpiry,
+                            balance: bottomData.balance,
+                            packages: bottomData.packages,
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -476,8 +489,8 @@ class ProfileCard extends StatelessWidget {
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeInOut,
                 alignment: profile.enabled
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
+                    ? AlignmentDirectional.centerEnd
+                    : AlignmentDirectional.centerStart,
                 child: Container(
                   width: 20,
                   height: 20,
@@ -514,7 +527,7 @@ class ProfileIcon extends StatelessWidget {
     final theme = Theme.of(context);
     final settings = AppSettings();
     final size = isCompact ? 40.0 : 48.0;
-    final margin = EdgeInsets.only(right: isCompact ? 12 : 16);
+    final margin = EdgeInsetsDirectional.only(end: isCompact ? 12 : 16);
     final radius = isCompact ? 10.0 : 12.0;
 
     if (ProfileRedaction.hideIcon) {
@@ -638,7 +651,7 @@ class ProfileIcon extends StatelessWidget {
   Widget _buildNekokoIcon(
     ThemeData theme,
     double size,
-    EdgeInsets margin,
+    EdgeInsetsGeometry margin,
     double radius,
     bool isCompact,
     bool loadProfileIcons,
@@ -813,7 +826,7 @@ class ProfileIcon extends StatelessWidget {
     bool loadProfileIcons,
     bool hasProfileIcon,
     double size,
-    EdgeInsets margin,
+    EdgeInsetsGeometry margin,
     double radius,
     bool useNekokoIcons,
   ) {
@@ -847,7 +860,7 @@ class ProfileIcon extends StatelessWidget {
 
   Widget _buildPlaceholderIcon(ThemeData theme, bool isCompact) {
     final size = isCompact ? 40.0 : 48.0;
-    final margin = EdgeInsets.only(right: isCompact ? 12 : 16);
+    final margin = EdgeInsetsDirectional.only(end: isCompact ? 12 : 16);
     final radius = isCompact ? 10.0 : 12.0;
 
     return Container(
@@ -873,7 +886,7 @@ class ProfileIcon extends StatelessWidget {
   Widget _buildRandomizedIcon(
     ThemeData theme,
     double size,
-    EdgeInsets margin,
+    EdgeInsetsGeometry margin,
     double radius,
   ) {
     const icons = <IconData>[

@@ -25,6 +25,10 @@ import 'package:file_picker/file_picker.dart';
 import '../services/profile_size_prediction_service.dart';
 import '../plugins/plugin_base.dart';
 import '../plugins/plugin_manager.dart';
+import '../logic/download_checks.dart';
+import '../utils/friendly_error.dart';
+import '../widgets/restriction_notice.dart';
+import '../utils/bidi.dart';
 
 class BatchDownloadItem {
   final String lpa;
@@ -34,6 +38,9 @@ class BatchDownloadItem {
   bool isSuccess = false;
   bool isError = false;
   String? message;
+
+  /// The original error text, for the exported results.
+  String? errorDetails;
 
   BatchDownloadItem({required this.lpa});
 }
@@ -194,7 +201,11 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
         setState(() {
           _items[i].status = 'Error';
           _items[i].isError = true;
-          _items[i].message = e.toString();
+          _items[i].errorDetails = e.toString();
+          _items[i].message = FriendlyError.from(
+            e,
+            AppLocalizations.of(context)!,
+          ).message;
         });
 
         // Reporting failure happens inside _downloadSingle or via specialized handler soon
@@ -394,6 +405,8 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
       final serverCert = base64Decode(initAuthResp['serverCertificate']);
       final txnId = initAuthResp['transactionId'] as String;
 
+      verifyServerOid(serverCert, ac.smdpOid);
+
       session.processInitiateAuthenticationResponse(
         'Executed-Success',
         txnId,
@@ -448,6 +461,7 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
           'Executed-Success',
           authClientResponse,
         );
+        await _acceptRestrictions(ac, txnId, metadata, channel);
         return _AuthResult(session, initialFree, authBefore, info1Bytes);
       } else {
         throw Exception("No profile metadata returned.");
@@ -455,6 +469,34 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
     } finally {
       await channel.close();
     }
+  }
+
+  /// Asks the user to accept the profile's policy rules. Ends the session and
+  /// throws when they do not.
+  Future<void> _acceptRestrictions(
+    ActivationCode ac,
+    String transactionId,
+    StoreMetadataRequest metadata,
+    Channel channel,
+  ) async {
+    final restrictions = ProfileRestrictions.of(metadata);
+    if (!restrictions.any) return;
+    final accepted =
+        mounted &&
+        await confirmRestrictions(
+          context,
+          restrictions,
+          profileName: metadata.profileName,
+        );
+    if (accepted) return;
+    await cancelDownloadSession(
+      manager: widget.profileManager,
+      channel: channel,
+      smdpAddress: ac.smdpAddress,
+      transactionId: transactionId,
+      reason: CancelSessionReason.endUserRejection,
+    );
+    throw RestrictionsDeclinedException(restrictions);
   }
 
   Future<_InstallResult> _install(
@@ -704,7 +746,7 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
     for (int i = 0; i < _items.length; i++) {
       final item = _items[i];
       csv.writeln(
-        "${i + 1},\"${item.lpa}\",\"${item.status}${item.message != null ? ': ${item.message}' : ''}\",\"${item.iccid ?? ''}\",${item.size ?? ''}",
+        "${i + 1},\"${item.lpa}\",\"${item.status}${item.message != null ? ': ${item.errorDetails ?? item.message}' : ''}\",\"${item.iccid ?? ''}\",${item.size ?? ''}",
       );
     }
 
@@ -775,7 +817,7 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Text(
-                      "${l10n.remainingSpace}: ${SizeFormatter.format(_remainingSpace!)}",
+                      "${l10n.remainingSpace}: ${isolateLtr(context, SizeFormatter.format(_remainingSpace!))}",
                       style: TextStyle(
                         color: theme.colorScheme.primary,
                         fontWeight: FontWeight.bold,
@@ -792,7 +834,7 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
                         Row(
                           children: [
                             Text(
-                              "${l10n.estimatedDownloadSize}: ${SizeFormatter.format(_totalPredictedSize)}",
+                              "${l10n.estimatedDownloadSize}: ${isolateLtr(context, SizeFormatter.format(_totalPredictedSize))}",
                               style: TextStyle(
                                 color: theme.colorScheme.onSurface.withValues(
                                   alpha: 0.6,
@@ -1062,8 +1104,11 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
                                       DataCell(
                                         Text(
                                           item.iccid != null
-                                              ? ProfileRedaction.redactIccid(
-                                                  item.iccid!,
+                                              ? isolateLtr(
+                                                  context,
+                                                  ProfileRedaction.redactIccid(
+                                                    item.iccid!,
+                                                  ),
                                                 )
                                               : '-',
                                         ),
@@ -1071,7 +1116,12 @@ class _BatchDownloadPageState extends State<BatchDownloadPage> {
                                       DataCell(
                                         Text(
                                           item.size != null
-                                              ? SizeFormatter.format(item.size!)
+                                              ? isolateLtr(
+                                                  context,
+                                                  SizeFormatter.format(
+                                                    item.size!,
+                                                  ),
+                                                )
                                               : '-',
                                         ),
                                       ),

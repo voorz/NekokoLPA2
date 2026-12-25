@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:logging/logging.dart';
 
+import '../../devtools/protocol_trace.dart';
 import '../../settings/app_settings.dart';
 import '../../src/rust/api/modem.dart' as rust;
 import '../../utils/error_codes.dart';
@@ -43,6 +46,22 @@ class QrtrReaderAdapter extends BaseAdapter {
 
   /// Name of the link, for logs.
   String get link => 'qrtr';
+
+  /// Whether the last discovery found the system refusing the app a QRTR
+  /// socket. Some firmware's SELinux policy denies the shell domain, which is
+  /// what Shizuku runs in when started over ADB, a `qipcrtr_socket`; only
+  /// Shizuku started as root gets past it. Settings shows it so the reader
+  /// does not just go missing.
+  static final ValueNotifier<bool> socketDenied = ValueNotifier(false);
+
+  /// Whether [error] is the bus refusing a socket for lack of permission
+  /// (EACCES or EPERM), as opposed to a modem that does not answer.
+  static bool isSocketDenial(Object error) {
+    final message = error is PlatformException
+        ? error.message ?? ''
+        : error.toString();
+    return RegExp(r'no QRTR socket: errno (1|13)\b').hasMatch(message);
+  }
 
   /// Whether the user wants this reader at all.
   bool get isEnabled => AppSettings().enableQrtrConnector;
@@ -123,9 +142,15 @@ class QrtrReaderAdapter extends BaseAdapter {
 
       final slots = await handle.session.state().timeout(commandTimeout);
 
+      socketDenied.value = false;
       return slots.map((slot) => slot.slot).toList(growable: false);
     } catch (e) {
-      _log.fine('Could not ask the modem for its slots: $e');
+      if (isSocketDenial(e)) {
+        socketDenied.value = true;
+        _log.warning('The system refused this app a QRTR socket: $e');
+      } else {
+        _log.fine('Could not ask the modem for its slots: $e');
+      }
       return const [];
     } finally {
       try {
@@ -477,8 +502,11 @@ class _QrtrLogicalChannel implements Channel {
   ]) {
     return _adapter.runExclusive(() async {
       return ApduChainer.transceive(
-        transmitter: (apdu) =>
-            _adapter.transmitOnChannel(slot, channelNumber, apdu),
+        transmitter: (apdu) => ProtocolTrace.instance.captureApdu(
+          _adapter.log.name,
+          apdu,
+          () => _adapter.transmitOnChannel(slot, channelNumber, apdu),
+        ),
         cla: cla,
         ins: ins,
         p1: p1,

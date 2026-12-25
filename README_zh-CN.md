@@ -1,4 +1,4 @@
-# NekokoLPA2
+# NLPA Pro
 [![Crowdin](https://badges.crowdin.net/nekokolpa2/localized.svg)](https://crowdin.com/project/nekokolpa2)
 
 
@@ -9,14 +9,14 @@
 **Language:** [English](./README.md) | [日本語](./README_ja-JP.md) | **简体中文**
 
 
-NekokoLPA2 是一款跨平台 eSIM 管理应用，可操作本机 eUICC、外置读卡器以及远程读卡器端点。它面向需要比运营商自带应用更精细地掌控配置文件操作、传输方式和卡片可见性的用户。
+NLPA Pro 是一款跨平台 eSIM 管理应用，可操作本机 eUICC、外置读卡器以及远程读卡器端点。它面向需要比运营商自带应用更精细地掌控配置文件操作、传输方式和卡片可见性的用户。
 
 ## 亮点
 
 - 支持 Android、iOS、macOS、Linux、Windows 和 Chrome
 - 支持 BLE 读卡器、USB CCID 读卡器、OMAPI、Telephony/TMAPI、远程读卡器，以及浏览器侧的 WebUSB 通道
 - 提供自定义图标、备注、标签和定时通知等配置文件管理工具
-- 在已 root 的 Android 设备上，`OTBridge` 可启用 Telephony 支持并绕过 OMAPI ARA-M 限制，而无需将 NekokoLPA2 本身安装为特权应用
+- 在已 root 的 Android 设备上，`OTBridge` 可启用 Telephony 支持并绕过 OMAPI ARA-M 限制，而无需将 NLPA Pro 本身安装为特权应用
 
 ## 平台支持
 
@@ -35,6 +35,25 @@ NekokoLPA2 是一款跨平台 eSIM 管理应用，可操作本机 eUICC、外置
 - `OTBridge` 适用于需要 Telephony 访问权限或绕过 OMAPI 策略的已 root Android 环境。
 - Chrome 支持指的是在具备所需浏览器 API 的 Chromium 浏览器中运行的 Web 版本。
 
+## 支持的蓝牙读卡器
+
+在蓝牙扫描结果中查找读卡器或蓝牙 eSIM 卡的名称。名称末尾的字母和数字因设备而异。
+
+| 品牌和型号 | 蓝牙名称示例 |
+| --- | --- |
+| 9eSIM / SimLink（旧款） | `eSIM_Writer` |
+| 9eSIM | `9eSIM12AB34`（6 位十六进制数） |
+| 9eSIM B0 Plus | `9eSIM12345678`（8 位十进制数） |
+| BeeSIM | `BeeSIM`、`BeeSIM-Reader` |
+| ESTKme RED | `ESTKme-RED`（第一代）、`ESTKme RED`（第二代） |
+| FOESIM / 7eSIM（v2.9.0 起） | `eSIM-BLE-12345678`、`eSIM-BLER-12345678` |
+| GlocalMe | `GlocalMe` |
+| Linklan / Linksfield（v2.7.0 起） | `BLE-eSIM-12345678` |
+| Tianyu（TYBLE） | `SCT-BT-12345678`、`TES-BT-12345678` |
+| Xesim X7（v2.8.0 起） | `Xesim123456`（6 位十六进制数） |
+
+兼容性取决于型号和固件版本。搜索 GlocalMe 设备时，请使用原生应用。
+
 ## 翻译
 
 翻译工作在 [Crowdin](https://crowdin.com/project/nekokolpa2) 上进行。
@@ -49,8 +68,8 @@ NekokoLPA2 是一款跨平台 eSIM 管理应用，可操作本机 eUICC、外置
 
 ## Android 说明
 
-- 在 Android 上，若已安装外部 `OTBridge` 提供方，NekokoLPA2 会优先使用它。
-- 在已 root 的 Android 设备上，`OTBridge` 可提供 Telephony/TMAPI 访问权限并绕过 OMAPI ARA-M 限制，同时让 NekokoLPA2 本身保持普通应用的安装方式。
+- 在 Android 上，若已安装外部 `OTBridge` 提供方，NLPA Pro 会优先使用它。
+- 在已 root 的 Android 设备上，`OTBridge` 可提供 Telephony/TMAPI 访问权限并绕过 OMAPI ARA-M 限制，同时让 NLPA Pro 本身保持普通应用的安装方式。
 - `OTBridge` 的版本发布见：[iebb/OTBridge](https://github.com/iebb/OTBridge/releases)
 
 ## 下载
@@ -83,7 +102,7 @@ NekokoLPA2 是一款跨平台 eSIM 管理应用，可操作本机 eUICC、外置
 
 ## 许可证
 
-NekokoLPA2 基于 [MIT License](LICENSE) 发布。
+NLPA Pro 基于 [MIT License](LICENSE) 发布。
 
 NekokoLPA 的猫咪吉祥物美术作品由 @sanzennami 创作。可以引用，但未经同意不得将该吉祥物用作你自己的标志、应用图标、店铺头像或主要品牌标识。仅当该美术作品占整个标志或图片的比例不超过 10%，且其使用不会让人误以为获得官方认可时，才可将其作为标志或图片的一部分。详见 [NOTICE](NOTICE) 和 [BRANDING.md](BRANDING.md)。
 

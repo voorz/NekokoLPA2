@@ -1,10 +1,10 @@
-# NekokoLPA2 - 高度な eSIM マネージメント
+# NLPA Pro - 高度な eSIM マネージメント
 [![Download on the App Store](https://img.shields.io/badge/App%20Store-Download-0D96F6?logo=appstore&logoColor=white&style=for-the-badge)](https://apps.apple.com/en/app/nekokolpa-2/id6757540723)
 [![Get it on Google Play](https://img.shields.io/badge/Google%20Play-Download-34A853?logo=googleplay&logoColor=white&style=for-the-badge)](https://play.google.com/store/apps/details?id=ee.nekoko.nlpa)
 
 **Language:** [English](./README.md) | **日本語** | [简体中文](./README_zh-CN.md)
 
-NekokoLPA2 は、複数のカードリーダーと高度なプロファイル管理機能をサポートする強力なクロスプラットフォームな eSIM 管理アプリです。
+NLPA Pro は、複数のカードリーダーと高度なプロファイル管理機能をサポートする強力なクロスプラットフォームな eSIM 管理アプリです。
 
 ## 機能
 
@@ -14,6 +14,25 @@ NekokoLPA2 は、複数のカードリーダーと高度なプロファイル管
 - **スケジュール通知**: プロファイルの有効期限や重要な日付のリマインダーを受け取れます
 - **クロスプラットフォーム**: Android、iOS、macOS、Linux、Windows と Web に対応
 - **高度な UI**: スマートな折りたたみアプリバー、コンパクトなコンテキストメニュー、レスポンシブデザインを採用しています
+
+## 対応 Bluetooth リーダー
+
+Bluetooth の検索結果で、リーダーや Bluetooth 対応 eSIM カードの名前をご確認ください。末尾の英数字は機器によって異なります。
+
+| ブランド・機種 | Bluetooth デバイス名の例 |
+| --- | --- |
+| 9eSIM / SimLink（旧型） | `eSIM_Writer` |
+| 9eSIM | `9eSIM12AB34`（16 進数 6 桁） |
+| 9eSIM B0 Plus | `9eSIM12345678`（10 進数 8 桁） |
+| BeeSIM | `BeeSIM`、`BeeSIM-Reader` |
+| ESTKme RED | `ESTKme-RED`（第 1 世代）、`ESTKme RED`（第 2 世代） |
+| FOESIM / 7eSIM（v2.9.0 以降） | `eSIM-BLE-12345678`、`eSIM-BLER-12345678` |
+| GlocalMe | `GlocalMe` |
+| Linklan / Linksfield（v2.7.0 以降） | `BLE-eSIM-12345678` |
+| Tianyu（TYBLE） | `SCT-BT-12345678`、`TES-BT-12345678` |
+| Xesim X7（v2.8.0 以降） | `Xesim123456`（16 進数 6 桁） |
+
+対応状況は機種とファームウェアによって異なります。GlocalMe の検索にはネイティブアプリをお使いください。
 
 ## 更新履歴
 

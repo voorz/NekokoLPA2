@@ -151,9 +151,9 @@ class AppSettings extends ChangeNotifier {
   String get appName {
     final v = variant;
     if (v == 'esim9') return '9eSIM';
-    if (v == 'community') return 'NekokoLPA 2 Community';
-    if (v == 'community-rooted') return 'NekokoLPA 2 Community Rooted';
-    return 'NekokoLPA 2';
+    if (v == 'community') return 'NLPA Pro Community';
+    if (v == 'community-rooted') return 'NLPA Pro Community Rooted';
+    return AppConfig.appName;
   }
 
   String get userAgent {
@@ -414,6 +414,12 @@ class AppSettings extends ChangeNotifier {
   FlagRedactionMode _flagRedactionMode = FlagRedactionMode.none;
   FlagRedactionMode get flagRedactionMode => _flagRedactionMode;
 
+  // Secure Element HAL flows report every operation whatever the settings say,
+  // except in 9eSIM, which follows them for switches.
+  bool get notifHalAfterSwitch => !isEsim9Build || _notifProcessAfterSwitch;
+  bool get notifHalSendEnable => !isEsim9Build || _notifAutoSendEnable;
+  bool get notifHalSendDisable => !isEsim9Build || _notifAutoSendDisable;
+
   bool get isAnyNotificationProcessingEnabled =>
       _notifAutoSendInstall ||
       _notifAutoSendEnable ||
@@ -463,7 +469,7 @@ class AppSettings extends ChangeNotifier {
   int? _vowifiConsentVersion;
   bool _vowifiAutoRenew = false;
   bool get vowifiAvailable => BuildCapabilities.isVowifiAvailable(
-    isEsim9Build: isEsim9Build,
+    isLite: kIsLite || isEsim9Build,
     isAndroid: PlatformX.isAndroid,
     isIOS: PlatformX.isIOS,
   );
@@ -839,19 +845,23 @@ class AppSettings extends ChangeNotifier {
       _flagRedactionMode = FlagRedactionMode.values[flagRedactionIdx];
     }
 
-    // Notification preferences
+    // Notification preferences. 9eSIM reports only downloads and removals
+    // unless the user turns the rest on.
+    final reportSwitches = !isEsim9Build;
     _notifAutoSendInstall = _prefs?.getBool('notifAutoSendInstall') ?? true;
     _notifAutoRemoveInstall = _prefs?.getBool('notifAutoRemoveInstall') ?? true;
-    _notifAutoSendEnable = _prefs?.getBool('notifAutoSendEnable') ?? true;
+    _notifAutoSendEnable =
+        _prefs?.getBool('notifAutoSendEnable') ?? reportSwitches;
     _notifAutoRemoveEnable = _prefs?.getBool('notifAutoRemoveEnable') ?? true;
-    _notifAutoSendDisable = _prefs?.getBool('notifAutoSendDisable') ?? true;
+    _notifAutoSendDisable =
+        _prefs?.getBool('notifAutoSendDisable') ?? reportSwitches;
     _notifAutoRemoveDisable = _prefs?.getBool('notifAutoRemoveDisable') ?? true;
     _notifAutoSendDelete = _prefs?.getBool('notifAutoSendDelete') ?? true;
     _notifAutoRemoveDelete = _prefs?.getBool('notifAutoRemoveDelete') ?? false;
     _notifProcessInitialLoad =
-        _prefs?.getBool('notifProcessInitialLoad') ?? true;
+        _prefs?.getBool('notifProcessInitialLoad') ?? reportSwitches;
     _notifProcessAfterSwitch =
-        _prefs?.getBool('notifProcessAfterSwitch') ?? true;
+        _prefs?.getBool('notifProcessAfterSwitch') ?? reportSwitches;
     _notifProcessAfterDeletion =
         _prefs?.getBool('notifProcessAfterDeletion') ?? true;
     _notifProcessBeforeDownload =

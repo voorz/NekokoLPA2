@@ -3,9 +3,9 @@ Reader-backed iOS Wi-Fi calling
 
 Scope and architecture
 ----------------------
-This experimental iOS feature uses an external USB CCID or supported RED
-Bluetooth SIM reader. It does not access an iPhone's internal SIM or add
-Android/desktop VoWiFi. The entry is in iOS Manage; upstream branding, main
+This experimental feature uses an external SIM reader that opens the basic
+channel. It does not access an iPhone's internal SIM. Android runs the same
+engine; see local_packages/proletarius_vowifi/README.md. This file covers iOS. The entry is in iOS Manage; upstream branding, main
 navigation, plugin tabs, application identity and release version are retained.
 
 mobilecore/ embeds IKE/EAP/ESP, a userspace IP stack, IMS/SIP, SMS and RTP in
@@ -22,6 +22,9 @@ bounded audio workers. Technical package/channel names are retained for ABI
 continuity, not UI branding. There is no private VoWiFi binary/helper process.
 The plugin observes application/scene and network lifecycle itself; AppDelegate
 does not acquire fork-specific appearance or reader-password channels.
+
+mobilecore/internal/vowifi/sipbridge/ optionally registers with the user's SIP
+server and joins its calls to the IMS line; see docs/sip-bridge.md.
 
 Security and the Three UK baseline
 ---------------------------------
@@ -46,7 +49,7 @@ new upstream integration. Keep these invariants:
 Self-owned code was authorized for MIT contribution by the contributor. This
 does not relicense third-party source. See mobilecore/NOTICE.md, each component
 LICENSE/NOTICE, codec UPSTREAM.txt, SWu PATCHES.md and carrier UPSTREAM.md.
-mobilecore/DEPENDENCIES.json inventories the iOS Go graph and gomobile runtime;
+mobilecore/DEPENDENCIES.json inventories the iOS and Android Go graph and gomobile runtime;
 the corresponding original notices ship as the plugin resource. Regenerate
 with python3 scripts/generate_vowifi_notices.py when dependencies/toolchains
 change; --check detects drift. This is a module-root inventory, not a legal

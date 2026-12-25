@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/foundation.dart';
+import '../../config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../settings/app_settings.dart';
@@ -11,6 +12,7 @@ import '../../utils/platform_adapter.dart';
 import '../common/loading_spinner.dart';
 import 'ble_scan_dialog.dart';
 import '../../adapter/composite_adapter.dart';
+import '../common/error_details.dart';
 
 /// Base widget for displaying state messages in the profiles screen.
 class ColumnStateMessage extends StatelessWidget {
@@ -20,6 +22,9 @@ class ColumnStateMessage extends StatelessWidget {
   final List<Widget>? actions;
   final Color? iconContainerColor;
 
+  /// Shown under the actions.
+  final Widget? footer;
+
   const ColumnStateMessage({
     super.key,
     required this.icon,
@@ -27,6 +32,7 @@ class ColumnStateMessage extends StatelessWidget {
     this.subtitle,
     this.actions,
     this.iconContainerColor,
+    this.footer,
   });
 
   @override
@@ -80,6 +86,7 @@ class ColumnStateMessage extends StatelessWidget {
                 children: actions!,
               ),
             ],
+            if (footer != null) ...[const SizedBox(height: 16), footer!],
           ],
         ),
       ),
@@ -122,7 +129,8 @@ class BluetoothConnectionErrorState extends StatelessWidget {
           : l10n.bluetoothConnectionFailed,
       subtitle: error == null
           ? l10n.bluetoothNotConnectedSubtitle
-          : l10n.bluetoothConnectionFailedSubtitle(error!),
+          : l10n.errorBluetoothLost,
+      footer: error == null ? null : ErrorDetails(error!),
       actions: [
         OutlinedButton.icon(
           onPressed: onRemove,
@@ -302,10 +310,10 @@ class NoReadersState extends StatelessWidget {
                                 AppSettings().enableBleConnector
                             ? l10n.connectReaderSubtitleBle
                             : (PlatformX.isWindows
-                                ? (AppSettings().enablePhoenixReader
-                                    ? l10n.connectReaderSubtitlePhoenix
-                                    : l10n.connectReaderSubtitleDesktop)
-                                : l10n.connectReaderSubtitleCcid),
+                                  ? (AppSettings().enablePhoenixReader
+                                        ? l10n.connectReaderSubtitlePhoenix
+                                        : l10n.connectReaderSubtitleDesktop)
+                                  : l10n.connectReaderSubtitleCcid),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 15,
@@ -320,8 +328,8 @@ class NoReadersState extends StatelessWidget {
                           icon: Icons.bluetooth_searching_rounded,
                           title: l10n.scanForBluetooth,
                           subtitle: kIsWeb
-                              ? 'Web Bluetooth API'
-                              : 'Bluetooth LE',
+                              ? l10n.readerWebBluetooth
+                              : l10n.readerBluetooth,
                           colors: const [Color(0xFF2196F3), Color(0xFF1976D2)],
                           onTap: () async {
                             String? newReaderId;
@@ -353,8 +361,8 @@ class NoReadersState extends StatelessWidget {
                         const SizedBox(height: 16),
                         _ConnectOptionCard(
                           icon: Icons.usb_rounded,
-                          title: 'Connect USB Reader',
-                          subtitle: 'WebUSB (SCRP Protocol)',
+                          title: l10n.readerUsbConnect,
+                          subtitle: l10n.readerUsbConnectSubtitle,
                           colors: const [Color(0xFF009688), Color(0xFF00796B)],
                           onTap: () async {
                             try {
@@ -377,7 +385,7 @@ class NoReadersState extends StatelessWidget {
                         _ConnectOptionCard(
                           icon: Icons.extension_rounded,
                           title: l10n.downloadExtension,
-                          subtitle: 'WebCard Browser Extension',
+                          subtitle: l10n.readerExtensionSubtitle,
                           colors: const [Color(0xFFFF9800), Color(0xFFF57C00)],
                           onTap: () async {
                             final uri = Uri.parse(
@@ -395,9 +403,22 @@ class NoReadersState extends StatelessWidget {
                         _ConnectOptionCard(
                           icon: Icons.cloud_sync_rounded,
                           title: l10n.connectRemote,
-                          subtitle: 'Remote Cloud Reader',
+                          subtitle: l10n.readerRemoteSubtitle,
                           colors: const [Color(0xFF9C27B0), Color(0xFF7B1FA2)],
                           onTap: onConnectRemote,
+                        ),
+                      ],
+                      if (kBuyDevicesUrl != '') ...[
+                        const SizedBox(height: 16),
+                        _ConnectOptionCard(
+                          icon: Icons.shopping_cart_outlined,
+                          title: l10n.buyDevices,
+                          subtitle: l10n.buyDevicesSubtitle,
+                          colors: const [Color(0xFF26A69A), Color(0xFF00897B)],
+                          onTap: () => launchUrl(
+                            Uri.parse(kBuyDevicesUrl),
+                            mode: LaunchMode.externalApplication,
+                          ),
                         ),
                       ],
                     ],
@@ -696,8 +717,7 @@ class NoCardDetectedState extends StatelessWidget {
         alpha: 0.5,
       ),
       title: l10n.noCardDetected,
-      subtitle:
-          "${l10n.noCardDetectedSubtitle}\n\nOn some platforms it might be required to re-plug the reader to use a different card",
+      subtitle: '${l10n.noCardDetectedSubtitle}\n\n${l10n.noCardReplugHint}',
       actions: [
         ElevatedButton.icon(
           onPressed: onRefresh,
@@ -746,9 +766,15 @@ class NotLoadedState extends StatelessWidget {
 }
 
 class NoProfilesState extends StatelessWidget {
+  /// Null while the card is busy.
+  final VoidCallback? onAdd;
   final VoidCallback onRefresh;
 
-  const NoProfilesState({super.key, required this.onRefresh});
+  const NoProfilesState({
+    super.key,
+    required this.onAdd,
+    required this.onRefresh,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -757,13 +783,18 @@ class NoProfilesState extends StatelessWidget {
 
     return ColumnStateMessage(
       icon: Icon(
-        Icons.sim_card_alert_outlined,
-        size: 80,
-        color: AppTheme.onSurfaceVerySubtle(context),
+        Icons.add_card_rounded,
+        size: 64,
+        color: theme.colorScheme.primary,
       ),
       title: l10n.noProfilesInstalled,
       subtitle: l10n.noProfilesInstalledSubtitle,
       actions: [
+        FilledButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(l10n.downloadProfile),
+        ),
         ElevatedButton.icon(
           onPressed: onRefresh,
           icon: const Icon(Icons.refresh, size: 18),

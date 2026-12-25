@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../adapter/euicc_adapter.dart';
 import '../../utils/profile_redaction.dart';
 import '../common/reader_api_icon.dart';
 import 'reader_helper.dart';
+import '../../utils/bidi.dart';
 
 Widget buildReaderDropdown({
   required BuildContext context,
@@ -100,6 +102,7 @@ Widget buildReaderDropdown({
                             Flexible(
                               child: Text(
                                 _formatReaderEid(
+                                      context,
                                       selectedReader,
                                       showFullEid: showFullEid,
                                     ) ??
@@ -181,7 +184,11 @@ Widget buildReaderDropdown({
                                 ),
                               ),
                               Text(
-                                _formatReaderEid(r, showFullEid: showFullEid) ??
+                                _formatReaderEid(
+                                      context,
+                                      r,
+                                      showFullEid: showFullEid,
+                                    ) ??
                                     "Unknown EID",
                                 style: AppTheme.mono(
                                   TextStyle(
@@ -203,6 +210,7 @@ Widget buildReaderDropdown({
                           )
                         else if (isPersistent && onRemove != null)
                           IconButton(
+                            tooltip: AppLocalizations.of(context)!.removeDevice,
                             icon: const Icon(Icons.close_rounded, size: 16),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
@@ -251,12 +259,19 @@ Widget _getReaderIcon(
   );
 }
 
-String? _formatReaderEid(Reader? reader, {required bool showFullEid}) {
+String? _formatReaderEid(
+  BuildContext context,
+  Reader? reader, {
+  required bool showFullEid,
+}) {
   if (reader == null) return null;
 
   final eid = reader.eid;
 
   if (eid == null || eid.isEmpty) return null;
 
-  return ProfileRedaction.redactEid(eid, revealFull: showFullEid);
+  return isolateLtr(
+    context,
+    ProfileRedaction.redactEid(eid, revealFull: showFullEid),
+  );
 }

@@ -1,10 +1,12 @@
 // GENERATED FILE - DO NOT EDIT
 // Run `dart run scripts/generate_plugin_registry.dart` to update.
 
+import '../config.dart';
 import 'bee_sim_plugin.dart';
 import 'esim_cc_plugin.dart';
 import 'esim_gg_plugin.dart';
 import 'estk_plugin.dart';
+import 'foesim_ble_plugin.dart';
 import 'gm_plugin.dart';
 import 'linklan_plugin.dart';
 import 'nekoko_stats_plugin.dart';
@@ -28,11 +30,12 @@ class BuildPluginRegistry {
         'EsimCcPlugin': EsimCcPlugin.new,
         'EsimGgPlugin': EsimGgPlugin.new,
         'EstkPlugin': EstkPlugin.new,
+        'FoesimBlePlugin': FoesimBlePlugin.new,
         'LinklanPlugin': LinklanPlugin.new,
         'NekokoStatsPlugin': NekokoStatsPlugin.new,
         'ThkPlugin': ThkPlugin.new,
         'TyBlePlugin': TyBlePlugin.new,
-        'VowifiPlugin': VowifiPlugin.new,
+        if (!kIsLite) 'VowifiPlugin': VowifiPlugin.new,
         'VowifiSimProbePlugin': VowifiSimProbePlugin.new,
         'XesimPlugin': XesimPlugin.new,
       };

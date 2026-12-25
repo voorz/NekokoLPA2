@@ -1,4 +1,31 @@
-# iOS VoWiFi bridge
+# VoWiFi bridge for iOS and Android
+
+Both platforms implement the same method channel over the same Go engine. The
+sections below describe iOS; Android's differences come first.
+
+## Android
+
+Gradle builds the engine with `scripts/build_android_vowifi.sh` for the
+architectures of the build. It needs Go, the SDK and the NDK.
+
+- `ProletariusVowifiPlugin` owns the session, `VowifiSession` is the engine's
+  host, `CallTracker` decides what a call snapshot means for the phone.
+- There is no CallKit: `CallAlerts` rings and shows a notification with Answer,
+  Decline and Hang up. `callLabels` supplies its translated texts.
+- `VowifiAudio` records and plays 8 kHz mono PCM through the voice
+  communication path. A headset wins over the earpiece.
+- `loadSecret`/`saveSecret` encrypt with a key held in the Android Keystore.
+- There is no foreground service, so the app must stay visible: Android takes
+  the microphone away and can freeze the process in the background. The screen
+  stays on during calls and while a SIP bridge runs.
+- Returning to the app and network changes request the same connection check as
+  on iOS.
+
+Tests: `./gradlew :proletarius_vowifi:testDebugUnitTest` in `android/`, and
+`:proletarius_vowifi:connectedDebugAndroidTest` with a device or emulator. A
+call needs a real reader, SIM and carrier.
+
+## iOS
 
 This local Flutter plugin embeds `mobilecore/build/Mobilecore.xcframework`.
 Build that framework before `pod install`; no helper process or external IMS
@@ -20,7 +47,13 @@ propagates failures/cancellation to IMS, which can then withhold RP-ACK and
 allow carrier retry. Persist by `message_id` to tolerate a late commit followed
 by a retry. The subsequent `sms` event is a UI notification of committed data.
 
-Calls use CallKit. The app must contain `NSMicrophoneUsageDescription` and the
+`loadSecret` takes a key and returns its value or null; `saveSecret` takes `key`
+and `value`, where an empty value removes the entry. Both use the Keychain, on
+this device only. When `start` carries an enabled `sip` object, the screen stays
+on until the session stops.
+
+Calls use CallKit. A call with `bridged` set belongs to the user's SIP server:
+its ring here ends as answered elsewhere, and no audio session opens. The app must contain `NSMicrophoneUsageDescription` and the
 `audio` background mode. The audio session uses `playAndRecord`/`voiceChat`,
 receiver or headphones/Bluetooth HFP by default, with an optional `speaker`
 command. Native converts the negotiated hardware format (normally 48 kHz) to
